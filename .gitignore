@@ -1,0 +1,10 @@
+# İmza anahtarları ASLA paylaşılmaz
+keys/
+*.pk8
+*.pem
+*.keystore
+*.jks
+*.scpkey
+build/
+tools/
+*.apk

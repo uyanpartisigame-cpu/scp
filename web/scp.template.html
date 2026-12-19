@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161b22">
+<title>scp</title>
+<style id="scp-console-css">
+.scp-con{font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e6edf3}
+.scp-con .h{color:#8b949e;font:12px system-ui,sans-serif;margin:0 0 10px}
+.scp-con pre{white-space:pre-wrap;word-wrap:break-word;margin:0 0 10px;padding:10px;border-radius:8px;background:#161b22}
+.scp-con .c{color:#d29922;font-size:12px}.scp-con .e{color:#ff7b72}.scp-con .ok{color:#3fb950}.scp-con .bad{color:#ff7b72}
+.scp-con .sp{width:36px;height:36px;border:4px solid #30363d;border-top-color:#2f81f7;border-radius:50%;animation:scp-r 1s linear infinite;margin:40px auto 16px}
+.scp-con .ctr{text-align:center;font-family:system-ui,sans-serif;color:#8b949e}
+@keyframes scp-r{to{transform:rotate(360deg)}}
+</style>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{display:flex;align-items:center;gap:6px;background:#161b22;padding:8px 6px 8px 14px;border-bottom:1px solid #30363d;padding-top:max(8px,env(safe-area-inset-top))}
+header .t{flex:1;min-width:0}
+header h1{margin:0;font-size:18px;line-height:1.2}
+header small{color:#8b949e;font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:none;border:0;width:40px;height:40px;border-radius:50%;font-size:20px;display:grid;place-items:center}
+.ib:hover,.ib:focus-visible{background:#30363d;outline:none}
+#body{flex:1;display:flex;flex-direction:column;padding:8px;gap:6px;min-height:0}
+#langBtn{background:#161b22;border:1px solid #30363d;color:#58a6ff;text-align:left;padding:10px 12px;border-radius:8px}
+#code{flex:1;min-height:0;resize:none;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px;
+  font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4;outline:none}
+#code:focus{border-color:#2f81f7}
+#info{color:#6e7681;font-size:11px;text-align:right;padding:0 2px}
+.bar{display:flex;gap:8px;padding-bottom:env(safe-area-inset-bottom)}
+.big{flex:1;border:0;border-radius:10px;padding:13px 8px;font-weight:700;color:#fff}
+#runBtn{background:#238636}#pkgBtn{background:#1f6feb}
+.big:active{filter:brightness(1.15)}
+#menu{position:fixed;top:52px;right:8px;background:#1c2128;border:1px solid #30363d;border-radius:10px;padding:6px 0;min-width:250px;
+  box-shadow:0 8px 24px #0009;z-index:20;display:none;max-height:calc(100dvh - 70px);overflow:auto}
+#menu.open{display:block}
+#menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 16px}
+#menu button:hover,#menu button:focus-visible{background:#30363d;outline:none}
+#runner{position:fixed;inset:0;background:#0d1117;display:none;flex-direction:column;z-index:30}
+#runner.open{display:flex}
+#rbody{flex:1;min-height:0;overflow:auto}
+#rbody iframe{border:0;width:100%;height:100%;display:block;background:#fff}
+#rbody .scp-con{padding:12px}
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:40;padding:16px}
+.dlg{background:#1c2128;border:1px solid #30363d;border-radius:14px;width:min(460px,100%);max-height:85dvh;display:flex;flex-direction:column}
+.dlg h2{margin:0;padding:16px 18px 8px;font-size:17px}
+.dlg .c{padding:4px 18px 8px;overflow:auto;color:#c9d1d9;font-size:14px;line-height:1.5}
+.dlg .b{display:flex;justify-content:flex-end;gap:6px;padding:8px 12px 12px;flex-wrap:wrap}
+.dlg .b button{background:none;border:0;color:#58a6ff;font-weight:600;padding:9px 12px;border-radius:8px}
+.dlg .b button:hover{background:#30363d}
+.dlg input,.dlg textarea{width:100%;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px;font:inherit}
+.dlg textarea{font-family:ui-monospace,monospace;min-height:110px}
+.list button{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 6px;border-bottom:1px solid #21262d}
+.list button:hover,.list button.sel{background:#30363d}
+.list .g{color:#8b949e;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:12px 6px 4px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#30363d;color:#fff;padding:10px 16px;border-radius:20px;
+  font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+code.k{background:#0d1117;padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="t"><h1>scp</h1><small id="sub">Kod çalıştırıcı</small></div>
+    <button class="ib" id="runTop" title="Çalıştır (Ctrl+Enter)" aria-label="Çalıştır">▶</button>
+    <button class="ib" id="menuBtn" title="Menü" aria-label="Menü" aria-haspopup="true">⋮</button>
+  </header>
+  <div id="body">
+    <button id="langBtn">Dil: Otomatik ▾</button>
+    <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
+      placeholder="Kodu buraya yapıştır (HTML, Kotlin, Java, Python, C++, Dart, Fortran...)"></textarea>
+    <div id="info"></div>
+    <div class="bar">
+      <button class="big" id="runBtn">▶ Webde Çalıştır</button>
+      <button class="big" id="pkgBtn">📦 Paketle</button>
+    </div>
+  </div>
+</div>
+
+<nav id="menu" role="menu"></nav>
+
+<div id="runner" role="dialog" aria-modal="true">
+  <header>
+    <button class="ib" id="rBack" title="Geri" aria-label="Geri">←</button>
+    <div class="t"><h1 id="rTitle">Önizleme</h1><small id="rSub"></small></div>
+    <button class="ib" id="rTab" title="Yeni sekmede aç" aria-label="Yeni sekmede aç">↗</button>
+    <button class="ib" id="rAgain" title="Yeniden çalıştır" aria-label="Yeniden çalıştır">⟳</button>
+  </header>
+  <div id="rbody"></div>
+</div>
+
+<div id="toast" role="status"></div>
+<input type="file" id="fileIn" hidden>
+
+<!-- Çalıştırma motoru: dışa aktarılan web uygulamalarına da aynen kopyalanır -->
+<script id="scp-engine">
+"use strict";
+var SCP = (function () {
+  var WB = "https://wandbox.org/api/", GB = "https://godbolt.org/api/", KT = "https://api.kotlinlang.org/";
+  // Wandbox sunucu hatası verirse aynı dilin Compiler Explorer karşılığı denenir
+  var GB_FALLBACK = {"Swift":"swift","Crystal":"crystal","D":"d","Pascal":"pascal","OCaml":"ocaml","Zig":"zig","Haskell":"haskell",
+    "Nim":"nim","Julia":"julia","Scala":"scala","Python":"python","Ruby":"ruby","Rust":"rust","Go":"go","C":"c","C++":"c++",
+    "Java":"java","C#":"csharp","TypeScript":"typescript","Lua":"lua","Perl":"perl"};
+  var BAD = /assert|trunk|snapshot|nightly|dev$|ildasm|ilspy|crossgen2|arm|rc\d|b\d$|mono|static-analysis/;
+  var wbList = null, gbList = null, ktVer = null;
+
+  function isAbort(e) { return e && e.name === "AbortError"; }
+
+  async function http(url, body, signal) {
+    var opt = { signal: signal, headers: { "Accept": "application/json" } };
+    if (body !== undefined) {
+      opt.method = "POST";
+      opt.headers["Content-Type"] = "application/json";
+      opt.body = JSON.stringify(body);
+    }
+    var r = await fetch(url, opt);
+    var text = await r.text();
+    if (!r.ok) throw new Error("HTTP " + r.status + " " + text.slice(0, 300));
+    return JSON.parse(text);
+  }
+
+  function ver(s) { return (String(s).match(/\d+/g) || []).map(Number); }
+  function cmpVer(a, b) {
+    for (var i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i];
+    return a.length - b.length;
+  }
+
+  function infra(r, err) {
+    if (err) return /HTTP 5|HTTP 429|Failed to fetch|NetworkError|Load failed|timeout/i.test(err.message);
+    if (r.status === "127" && !r.out) return true;
+    return /OCI runtime error|catatonit|Resource temporarily unavailable|error while loading shared libraries|File size limit/.test(r.err + r.compile);
+  }
+
+  async function wbCompilers(lang, signal) {
+    if (!wbList) wbList = await http(WB + "list.json", undefined, signal);
+    var st = [], hd = [];
+    wbList.forEach(function (c) { if (c.language === lang) (c.name.indexOf("head") >= 0 ? hd : st).push(c.name); });
+    return st.concat(hd);
+  }
+
+  async function gbCompilers(lang, signal) {
+    if (!gbList) gbList = await http(GB + "compilers?fields=id,lang,supportsExecute,semver", undefined, signal);
+    var good = [], rest = [];
+    gbList.forEach(function (c) {
+      if (c.lang !== lang || !c.supportsExecute) return;
+      (BAD.test(c.id) ? rest : good).push([c.id, ver(c.semver || c.id)]);
+    });
+    function s(a) { return a.sort(function (x, y) { return cmpVer(y[1], x[1]); }).map(function (x) { return x[0]; }); }
+    return s(good).concat(s(rest));
+  }
+
+  async function godbolt(lang, code, stdin, signal) {
+    var ids = await gbCompilers(lang, signal);
+    if (!ids.length) throw new Error(lang + " için derleyici bulunamadı");
+    var last;
+    for (var i = 0; i < Math.min(2, ids.length); i++) {
+      var j;
+      try {
+        j = await http(GB + "compiler/" + encodeURIComponent(ids[i]) + "/compile", {
+          source: code, lang: lang, allowStoreCodeDebug: false,
+          options: { userArguments: "", executeParameters: { args: [], stdin: stdin || "" },
+            compilerOptions: { executorRequest: true, skipAsm: true }, filters: { execute: true }, tools: [], libraries: [] }
+        }, signal);
+      } catch (e) {
+        last = e;
+        if (/^HTTP 5/.test(e.message)) continue;
+        throw e;
+      }
+      var lines = function (a) { return (a || []).map(function (x) { return x.text + "\n"; }).join(""); };
+      var b = j.buildResult || {};
+      var bm = (lines(b.stdout) + lines(b.stderr)).trim();
+      var r = { out: lines(j.stdout), err: lines(j.stderr) };
+      if (!j.didExecute) {
+        r.status = "derleme hatası";
+        r.compile = ids[i] + "\n" + bm;
+        if (r.err.trim() === bm) r.err = "";
+      } else {
+        r.status = String(j.code);
+        r.compile = ids[i] + (r.status !== "0" && bm ? "\n" + bm : "");
+      }
+      return r;
+    }
+    throw last;
+  }
+
+  async function wandbox(lang, code, stdin, signal) {
+    var r = { compile: "", out: "", err: "", status: "" }, err = null;
+    try {
+      var cs = await wbCompilers(lang, signal);
+      if (!cs.length) throw new Error(lang + " için derleyici bulunamadı");
+      // Wandbox dosyayı prog.java diye kaydeder; üst seviye "public class" derlenmez
+      if (lang === "Java") code = code.replace(/^(\s*)public\s+((?:final\s+|abstract\s+|sealed\s+)?(?:class|interface|enum|record)\b)/gm, "$1$2");
+      for (var i = 0; i < Math.min(3, cs.length); i++) {
+        var j;
+        try {
+          j = await http(WB + "compile.json", { compiler: cs[i], code: code, stdin: stdin || "", save: false }, signal);
+        } catch (e) {
+          err = e;
+          if (/^HTTP 5/.test(e.message)) continue;
+          throw e;
+        }
+        err = null;
+        r = { compile: cs[i] + "\n" + (j.compiler_message || ""), out: j.program_output || "", err: j.program_error || "",
+          status: (j.status || "") + (j.signal ? " (" + j.signal + ")" : "") };
+        if (/failed to exec pid1|OCI runtime error/.test(r.err + r.compile) || (j.status === "126" && !r.out)) continue;
+        break;
+      }
+      if (err) throw err;
+    } catch (e) {
+      if (isAbort(e)) throw e;
+      err = e;
+    }
+    var gb = GB_FALLBACK[lang];
+    if (gb && infra(r, err)) {
+      try {
+        var g = await godbolt(gb, code, stdin, signal);
+        g.compile = "(wandbox.org yanıt vermedi, godbolt.org kullanıldı)\n" + g.compile;
+        return g;
+      } catch (e2) { if (isAbort(e2)) throw e2; }
+    }
+    if (err) throw err;
+    return r;
+  }
+
+  function unesc(s) {
+    return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  }
+
+  async function kotlin(code, stdin, signal) {
+    try {
+      if (!ktVer) {
+        try {
+          var v = await http(KT + "versions", undefined, signal);
+          v.forEach(function (x) { if (x.latestStable) ktVer = x.version; });
+        } catch (e) { if (isAbort(e)) throw e; }
+        if (!ktVer) ktVer = "2.1.21";
+      }
+      var j = await http(KT + "api/" + ktVer + "/compiler/run",
+        { args: "", confType: "java", files: [{ name: "File.kt", text: code, publicId: "" }] }, signal);
+      var comp = "", hasErr = false;
+      Object.keys(j.errors || {}).sort().forEach(function (f) {
+        (j.errors[f] || []).forEach(function (e) {
+          if (e.severity === "ERROR") hasErr = true;
+          var st = e.interval && e.interval.start;
+          comp += f + (st ? ":" + (st.line + 1) + ":" + (st.ch + 1) : "") + ": " + e.severity + ": " + e.message + "\n";
+        });
+      });
+      var out = "", errs = "", re = /<(outStream|errStream)>([\s\S]*?)<\/(?:outStream|errStream)>/g, m;
+      while ((m = re.exec(j.text || ""))) { if (m[1] === "outStream") out += unesc(m[2]); else errs += unesc(m[2]); }
+      var ex = j.exception;
+      if (ex) {
+        errs += "Exception: " + ex.fullName + ": " + ex.message + "\n";
+        (ex.stackTrace || []).forEach(function (s) {
+          if (/^(jdk\.|java\.lang\.reflect|sun\.)/.test(s.className)) return;
+          errs += "    at " + s.className + "." + s.methodName + "(" + s.fileName + ":" + s.lineNumber + ")\n";
+        });
+      }
+      return { compile: "Kotlin " + ktVer + "\n" + comp + (stdin ? "Not: Kotlin sunucusu girdi (stdin) desteklemiyor.\n" : ""),
+        out: out, err: errs, status: hasErr ? "derleme hatası" : ex ? "1" : "0" };
+    } catch (e) {
+      if (isAbort(e)) throw e;
+      // Örn. dosya doğrudan açıldığında kotlinlang.org izin vermez: Compiler Explorer'a geç
+      var g = await godbolt("kotlin", code, stdin, signal);
+      g.compile = "(kotlinlang.org erişilemedi, godbolt.org kullanıldı)\n" + g.compile;
+      return g;
+    }
+  }
+
+  /** Kodu çevrimiçi çalıştır: {compile, out, err, status, fail, ms} */
+  async function run(lang, code, stdin, signal) {
+    var t0 = Date.now(), r;
+    try {
+      if (lang === "kotlin") r = await kotlin(code, stdin, signal);
+      else if (lang.indexOf("gb:") === 0) r = await godbolt(lang.slice(3), code, stdin, signal);
+      else r = await wandbox(lang, code, stdin, signal);
+    } catch (e) {
+      if (isAbort(e)) throw e;
+      r = { fail: e.message || String(e), out: "", err: "", compile: "", status: "" };
+    }
+    r.ms = Date.now() - t0;
+    return r;
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function renderLoading(box, langName) {
+    box.className = "scp-con";
+    box.replaceChildren(el("div", "sp"), el("div", "ctr", langName + " kodu çalıştırılıyor…"),
+      el("div", "ctr", "(çevrimiçi derleyici, internet gerekir)"));
+  }
+
+  function renderResult(box, langName, r) {
+    box.className = "scp-con";
+    box.replaceChildren();
+    if (r.fail) {
+      var busy = /HTTP 429/.test(r.fail);
+      box.append(el("pre", "e", "Çalıştırılamadı.\n\n" + r.fail + "\n\n" +
+        (busy ? "Derleme sunucusu çok yoğun. Bir dakika bekleyip tekrar dene." : "İnternet bağlantını kontrol et ve tekrar dene.")));
+      return;
+    }
+    var ok = r.status === "0";
+    var h = el("div", "h", langName + " · " + (r.ms / 1000).toFixed(1) + " sn · ");
+    h.append(el("span", ok ? "ok" : "bad", ok ? "başarılı" : "çıkış: " + r.status));
+    box.append(h);
+    if (r.compile && r.compile.trim()) box.append(el("pre", "c", r.compile.trim()));
+    if (r.out) box.append(el("pre", null, r.out));
+    if (r.err) box.append(el("pre", "e", r.err));
+    if (!r.out && !r.err) box.append(el("pre", "c", "(çıktı yok)"));
+  }
+
+  return { run: run, renderLoading: renderLoading, renderResult: renderResult };
+})();
+</script>
+
+<script>
+"use strict";
+// [id, görünen ad, uzantı, örnek kod] — scp Android uygulamasıyla aynı liste
+var LANGS = /*@LANGS@*/;
+var HTML = "html", JS = "js", MD = "markdown", JSONL = "json", AUTO = "auto";
+var LOCAL = [HTML, JS, MD, JSONL];
+
+var $ = function (id) { return document.getElementById(id); };
+var codeEl = $("code");
+var store = (function () {
+  try { var t = "__scp"; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; }
+  catch (e) { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); } }; }
+})();
+var lang = store.getItem("scp.lang") || AUTO;
+var stdin = store.getItem("scp.stdin") || "";
+
+function byId(id) { for (var i = 0; i < LANGS.length; i++) if (LANGS[i][0] === id) return LANGS[i]; return null; }
+function langName(id) { var l = byId(id); return l ? l[1] : id; }
+function ext(id) { var l = byId(id); return l ? l[2] : "txt"; }
+function isLocal(id) { return LOCAL.indexOf(id) >= 0; }
+
+// ------------------------------------------------------------ dil algılama (Android sürümüyle aynı kurallar)
+function detect(c) {
+  var t = c.trim(), l = t.toLowerCase(), has = function (s) { return c.indexOf(s) >= 0; };
+  if (l.indexOf("<?php") === 0) return "PHP";
+  if ((t[0] === "{" && t.slice(-1) === "}") || (t[0] === "[" && t.slice(-1) === "]" && has("\""))) {
+    try { JSON.parse(t); return JSONL; } catch (e) {}
+  }
+  if (t[0] === "<") return HTML;
+  if (/^#{1,6} \S/.test(t) && /```|\*\*|\]\(|^[-*] |^\|/m.test(c)) return MD;
+  if (has("fun main") || /^\s*fun\s+\w+\(/m.test(c)) return "kotlin";
+  if (has("static void main") || has("System.out.print")) return "Java";
+  if (has("use strict") || has("my $")) return "Perl";
+  if (has("main :: IO") || has("putStrLn")) return "Haskell";
+  if (/object\s+\w+\s+extends\s+App|def\s+main\(args:\s*Array/.test(c)) return "Scala";
+  if (has("@import(\"std\")")) return "Zig";
+  if (/^\s*program\s+\w+\s*;/i.test(t) && l.indexOf("begin") >= 0) return "Pascal";
+  if (has("let () =") || has("print_endline")) return "OCaml";
+  if (has("import std.stdio")) return "D";
+  if (t[0] === "(" && (has("(defun") || has("(format t"))) return "Lisp";
+  if (has("import Core library")) return "gb:carbon";
+  if (/^\s*MODULE\s+\w+;/m.test(c)) return "gb:modula2";
+  if (/void\s+main\s+\(/.test(c) && has("print (")) return "gb:vala";
+  if (has("import Foundation") || has("import SwiftUI") || /print\(".*\\\(/.test(c)) return "Swift";
+  if (/:\s*(string|number|boolean)\b|^\s*interface\s+\w+/m.test(c) && !has("#include")) return "TypeScript";
+  if (/^\s*local\s|\bfor\s+\w+\s*=[^\n]*\bdo\b|\bthen\b[\s\S]*\bend\b/m.test(c)
+      && l.indexOf("end do") < 0 && l.indexOf("end program") < 0 && !has("fi\n") && !has("|")) return "Lua";
+  if (has("<- ") || c.indexOf("cat(") === 0) return "R";
+  if (/^\s*say\s/m.test(c)) return "gb:raku";
+  if (/^\s*identification\s+division/im.test(c)) return "gb:cobol";
+  if (/^\s*end\s+program\b/im.test(c)) return "gb:fortran";
+  if (/^\s*with\s+Ada\./m.test(c)) return "gb:ada";
+  if (has("printfn ")) return "gb:fsharp";
+  if (/^\s*(module|sub main)\b/im.test(c) && has("End ")) return "gb:vb";
+  if (has("#import") || has("@interface") || has("NSLog")) return "gb:objc";
+  if (!has("#include") && /^\s*void\s+main\s*\(\s*\)/m.test(c) && !has("System.")) return "gb:dart";
+  if (has(":: proc")) return "gb:odin";
+  if (has("#include")) return (has("iostream") || has("std::") || has("namespace") || has("<vector>")) ? "C++" : "C";
+  if (has("package main")) return "Go";
+  if (has("fn main")) return "Rust";
+  if (has("Console.Write") || has("using System")) return "C#";
+  if (t.indexOf("#!") === 0 && (has("bash") || t.indexOf("#!/bin/sh") === 0)) return "Bash script";
+  if (has("console.log") || has("document.") || has("=>") || /\b(let|const|var|function)\s/.test(c)) return JS;
+  if (/^\s*(def |import |from \w+ import|print\()/m.test(c)) return "Python";
+  if (/^\s*puts /m.test(c)) return "Ruby";
+  if (l.indexOf("select ") === 0 || l.indexOf("create table") === 0) return "SQL";
+  if (/^(#{1,6} |[-*] |\d+\. |> |```)/m.test(c)) return MD;
+  return HTML;
+}
+
+function fromExt(name) {
+  var m = /\.([^.]+)$/.exec(name || "");
+  if (!m) return null;
+  var e = m[1].toLowerCase();
+  var alias = { htm: HTML, xhtml: HTML, svg: HTML, kts: "kotlin", cc: "C++", cxx: "C++", hpp: "C++", h: "C++", bash: "Bash script",
+    markdown: MD, f: "gb:fortran", f95: "gb:fortran", f03: "gb:fortran", "for": "gb:fortran", cbl: "gb:cobol", cobol: "gb:cobol",
+    ads: "gb:ada", ada: "gb:ada", fsx: "gb:fsharp" };
+  if (alias[e]) return alias[e];
+  for (var i = 0; i < LANGS.length; i++) if (LANGS[i][2] === e) return LANGS[i][0];
+  return null;
+}
+
+function effLang() { return lang === AUTO ? detect(codeEl.value) : lang; }
+
+// ------------------------------------------------------------ yerel sayfalar (HTML / JS / Markdown / JSON)
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+var PAGE_CSS = "body{background:#0d1117;color:#e6edf3;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:12px}"
+  + ".l{white-space:pre-wrap;word-wrap:break-word;border-bottom:1px solid #21262d;padding:4px 0}.w{color:#d29922}.e{color:#ff7b72}";
+
+function wrapJs(code) {
+  var capture = "(function(){var o=document.getElementById('__o');function f(c,a){var d=document.createElement('div');d.className='l '+c;"
+    + "d.textContent=Array.prototype.map.call(a,function(x){try{return (x&&typeof x==='object')?JSON.stringify(x,null,2):String(x)}catch(e){return String(x)}}).join(' ');o.appendChild(d)}"
+    + "console.log=console.info=console.debug=function(){f('',arguments)};console.warn=function(){f('w',arguments)};"
+    + "console.error=function(){f('e',arguments)};window.onerror=function(m,s,l){f('e',['Hata: '+m+' (satır '+l+')'])}})();";
+  return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>"
+    + PAGE_CSS + "</style></head><body><div id='__o'></div><script>" + capture + "<\/script><script>\n"
+    + code.replace(/<\/script/gi, "<\\/script") + "\n<\/script></body></html>";
+}
+
+function safeUrl(u) { return !/^\s*(javascript|data|vbscript):/i.test(u); }
+
+/** Küçük, bağımsız Markdown çevirici (ham HTML'e izin vermez). */
+function markdown(src) {
+  function inline(s) {
+    var codes = [];
+    s = esc(s).replace(/`([^`]+)`/g, function (m, c) { codes.push("<code>" + c + "</code>"); return "\u0000" + (codes.length - 1) + "\u0000"; });
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, a, u) { return safeUrl(u) ? "<img alt=\"" + a + "\" src=\"" + u + "\">" : m; })
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, t, u) { return safeUrl(u) ? "<a href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + t + "</a>" : m; })
+      .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "<strong>$2</strong>")
+      .replace(/\*(?=\S)([\s\S]*?\S)\*/g, "<em>$1</em>")
+      .replace(/(^|[^\w])_(?=\S)([\s\S]*?\S)_(?!\w)/g, "$1<em>$2</em>")
+      .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>")
+      .replace(/ {2,}$/gm, "<br>");
+    return s.replace(/\u0000(\d+)\u0000/g, function (m, i) { return codes[+i]; });
+  }
+  var lines = src.replace(/\r\n?/g, "\n").split("\n"), out = [], i = 0;
+  var isTableSep = function (s) { return /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/.test(s); };
+  var cells = function (s) { return s.trim().replace(/^\||\|$/g, "").split("|").map(function (x) { return x.trim(); }); };
+  var blockStart = /^(\s*```|#{1,6}\s|\s*>|\s*([-*+]|\d+[.)])\s+|\s*(\*{3,}|-{3,}|_{3,})\s*$)/;
+  while (i < lines.length) {
+    var ln = lines[i], m;
+    if (/^\s*$/.test(ln)) { i++; continue; }
+    if ((m = /^\s*```\s*(\S*)/.exec(ln))) {
+      var buf = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>");
+      continue;
+    }
+    if ((m = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(ln))) { out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">"); i++; continue; }
+    if (/^\s*(\*{3,}|-{3,}|_{3,})\s*$/.test(ln)) { out.push("<hr>"); i++; continue; }
+    if (/^\s*>/.test(ln)) {
+      var q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push("<blockquote>" + markdown(q.join("\n")) + "</blockquote>");
+      continue;
+    }
+    if (ln.indexOf("|") >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      var head = cells(ln); i += 2;
+      var rows = [];
+      while (i < lines.length && lines[i].indexOf("|") >= 0 && !/^\s*$/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push("<table><thead><tr>" + head.map(function (h) { return "<th>" + inline(h) + "</th>"; }).join("") + "</tr></thead><tbody>"
+        + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + inline(c) + "</td>"; }).join("") + "</tr>"; }).join("")
+        + "</tbody></table>");
+      continue;
+    }
+    if ((m = /^\s*([-*+]|\d+[.)])\s+/.exec(ln))) {
+      var ordered = /\d/.test(m[1]), items = [];
+      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+        var it = lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, "");
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) it += " " + lines[i++].trim();
+        var task = /^\[([ xX])\]\s+/.exec(it);
+        items.push("<li>" + (task ? "<input type=checkbox disabled" + (task[1] !== " " ? " checked" : "") + "> " + inline(it.slice(task[0].length)) : inline(it)) + "</li>");
+      }
+      out.push((ordered ? "<ol>" : "<ul>") + items.join("") + (ordered ? "</ol>" : "</ul>"));
+      continue;
+    }
+    var p = [];
+    while (i < lines.length && !/^\s*$/.test(lines[i]) && !(p.length && blockStart.test(lines[i]))
+      && !(lines[i].indexOf("|") >= 0 && i + 1 < lines.length && isTableSep(lines[i + 1]))) p.push(lines[i++]);
+    out.push("<p>" + inline(p.join("\n")) + "</p>");
+  }
+  return out.join("\n");
+}
+
+function markdownPage(md) {
+  return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>"
+    + "body{font:16px/1.6 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;max-width:820px;margin:0 auto;padding:16px;color:#1f2328;background:#fff}"
+    + "pre{background:#f6f8fa;padding:12px;border-radius:8px;overflow:auto}code{background:#f6f8fa;padding:2px 4px;border-radius:4px;font-size:90%}"
+    + "pre code{padding:0;background:none}table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:6px 12px}"
+    + "blockquote{border-left:4px solid #d0d7de;margin:0;padding:0 12px;color:#59636e}img{max-width:100%}"
+    + "@media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}pre,code{background:#161b22}td,th{border-color:#30363d}a{color:#58a6ff}}"
+    + "</style></head><body>" + markdown(md) + "</body></html>";
+}
+
+function jsonPage(src) {
+  var head, body;
+  try {
+    var txt = JSON.stringify(JSON.parse(src), null, 2);
+    head = "<span style='color:#3fb950'>Geçerli JSON</span> · " + txt.split("\n").length + " satır";
+    body = esc(txt).replace(/(&quot;(?:\\.|(?!&quot;)[^\\])*&quot;)(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+      function (m, s, colon, b) {
+        if (s) return colon ? "<span style='color:#79c0ff'>" + s + "</span>" + colon : "<span style='color:#a5d6ff'>" + s + "</span>";
+        if (b) return "<span style='color:#ff7b72'>" + m + "</span>";
+        if (m === "null") return "<span style='color:#8b949e'>null</span>";
+        return "<span style='color:#ffa657'>" + m + "</span>";
+      });
+  } catch (e) {
+    head = "<span style='color:#ff7b72'>Geçersiz JSON</span>";
+    body = "<span style='color:#ff7b72'>" + esc(e.message) + "</span>";
+  }
+  return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><style>"
+    + PAGE_CSS + "pre{white-space:pre-wrap;word-wrap:break-word;margin:0}.h{color:#8b949e;font:12px system-ui,sans-serif;margin-bottom:10px}"
+    + "</style></head><body><div class='h'>" + head + "</div><pre>" + body + "</pre></body></html>";
+}
+
+function localHtml(l, src) {
+  if (l === HTML) return src;
+  if (l === JS) return wrapJs(src);
+  if (l === MD) return markdownPage(src);
+  if (l === JSONL) return jsonPage(src);
+  return null;
+}
+
+// ------------------------------------------------------------ arayüz yardımcıları
+var toastTimer;
+function toast(s) {
+  var t = $("toast");
+  t.textContent = s;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove("on"); }, 2600);
+}
+
+function node(tag, props, kids) {
+  var e = document.createElement(tag);
+  Object.keys(props || {}).forEach(function (k) { if (k === "text") e.textContent = props[k]; else e[k] = props[k]; });
+  (kids || []).forEach(function (k) { e.append(k); });
+  return e;
+}
+
+/** buttons: [[yazı, fonksiyon (false dönerse kapanmaz)], ...] */
+function dialog(title, content, buttons) {
+  var bg = node("div", { className: "modal" });
+  var close = function () { bg.remove(); document.removeEventListener("keydown", onKey); };
+  var onKey = function (e) { if (e.key === "Escape") close(); };
+  var b = node("div", { className: "b" });
+  (buttons || [["Tamam"]]).forEach(function (x) {
+    b.append(node("button", { text: x[0], onclick: function () { if (!x[1] || x[1]() !== false) close(); } }));
+  });
+  var c = node("div", { className: "c" });
+  if (typeof content === "string") c.textContent = content; else if (content) c.append(content);
+  var d = node("div", { className: "dlg", role: "dialog" }, [node("h2", { text: title }), c, b]);
+  bg.append(d);
+  bg.addEventListener("click", function (e) { if (e.target === bg) close(); });
+  document.addEventListener("keydown", onKey);
+  document.body.append(bg);
+  var f = d.querySelector("input,textarea");
+  if (f) setTimeout(function () { f.focus(); f.select && f.select(); }, 30);
+  return close;
+}
+
+// Android uygulaması içindeysek: kaydetme işlemleri bu güvenli kanaldan yapılır.
+// Kanal yalnızca uygulamanın kendisinden (source === null) ve yalnızca bir kez kabul edilir;
+// kum havuzundaki önizlemeler sahte kanal gönderemez.
+var bridge = null;
+window.addEventListener("message", function (e) {
+  if (bridge || e.source !== null || e.data !== "scp-init" || !e.ports || !e.ports[0]) return;
+  bridge = e.ports[0];
+  bridge.onmessage = function (m) {
+    try { var j = JSON.parse(m.data); if (j.type === "info") appInfo = j; } catch (x) {}
+  };
+  document.documentElement.classList.add("in-app");
+  buildMenu();
+});
+var appInfo = null;
+function native(msg) { if (bridge) bridge.postMessage(JSON.stringify(msg)); }
+
+// Sesli okuma: önizleme iframe'i speechSynthesis'i kendi kabuğundan kullanır (tts-shim.js).
+// Android WebView'da speechSynthesis yoktur; shim mesajları buraya gelir, Android TTS'e iletilir.
+var previewFrame = null;
+window.addEventListener("message", function (e) {
+  if (!previewFrame || e.source !== previewFrame.contentWindow || !e.data || !e.data.scpTts) return;
+  native({ type: "tts", m: e.data.scpTts });
+});
+/** Android'den gelen TTS olaylarını önizlemeye iletir. */
+window.scpTtsTo = function (ev) {
+  if (previewFrame && previewFrame.contentWindow) previewFrame.contentWindow.postMessage({ scpTtsEv: ev }, "*");
+};
+/*@TTS@*/
+function withTts(html) {
+  if (!window.SCP_TTS_SHIM) return html;
+  var s = "<script>" + window.SCP_TTS_SHIM.replace(/<\/(script)/gi, "<\\/$1") + "<\/script>";
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + s; }) : s + html;
+}
+/** Android uygulaması paylaşılan metni buraya verir. */
+window.scpSetCode = function (t) { codeEl.value = String(t); save(); updateLang(); };
+
+function download(name, content, type) {
+  if (bridge) {
+    bridge.postMessage(JSON.stringify({ type: "save", name: name, mime: (type || "text/plain").split(";")[0], content: String(content) }));
+    return;
+  }
+  var a = node("a", { href: URL.createObjectURL(new Blob([content], { type: type || "text/plain;charset=utf-8" })), download: name });
+  document.body.append(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+function safeName(n) { return (n || "uygulama").replace(/[^\p{L}\p{N}._-]+/gu, "_"); }
+
+function updateLang() {
+  var e = effLang();
+  $("langBtn").textContent = (lang === AUTO ? "Dil: Otomatik (" + langName(e) + ")" : "Dil: " + langName(lang)) + "  ▾";
+  $("sub").textContent = langName(e) + (isLocal(e) ? " · telefonda/tarayıcıda çalışır" : " · çevrimiçi derleyici");
+  var v = codeEl.value;
+  $("info").textContent = v ? v.split("\n").length + " satır · " + v.length + " karakter" : "";
+}
+
+function save() { store.setItem("scp.code", codeEl.value); }
+
+function setLang(l) { lang = l; store.setItem("scp.lang", l); updateLang(); }
+
+function checkCode() {
+  if (!codeEl.value.trim()) { toast("Önce kod yapıştır (ya da ⋮ → Örnek kod)"); return false; }
+  return true;
+}
+
+// ------------------------------------------------------------ çalıştırma ekranı
+var runCtl = null, lastHtml = null;
+
+function openRunner() { $("runner").classList.add("open"); history.pushState({ scpRunner: 1 }, ""); }
+function closeRunner() {
+  if (runCtl) runCtl.abort();
+  runCtl = null;
+  $("runner").classList.remove("open");
+  $("rbody").replaceChildren();
+}
+
+function run() {
+  if (!checkCode()) return;
+  save();
+  var l = effLang(), src = codeEl.value, box = $("rbody");
+  if (!$("runner").classList.contains("open")) openRunner();
+  if (runCtl) runCtl.abort();
+  runCtl = null;
+  $("rSub").textContent = langName(l);
+  var html = localHtml(l, src);
+  lastHtml = html;
+  $("rTab").style.display = html ? "" : "none";
+  if (html) {
+    $("rTitle").textContent = "Önizleme";
+    // Güvenli kum havuzu: kod scp'nin verilerine ve sayfasına erişemez
+    var f = node("iframe", { title: "Önizleme" });
+    f.setAttribute("sandbox", SANDBOX);
+    f.setAttribute("allow", "fullscreen; clipboard-write; geolocation; camera; microphone");
+    f.srcdoc = withTts(html);
+    previewFrame = f;
+    box.replaceChildren(f);
+    return;
+  }
+  $("rTitle").textContent = "Çıktı";
+  var con = node("div");
+  box.replaceChildren(con);
+  SCP.renderLoading(con, langName(l));
+  var ctl = new AbortController();
+  runCtl = ctl;
+  SCP.run(l, src, stdin, ctl.signal).then(function (r) {
+    if (runCtl !== ctl) return;
+    runCtl = null;
+    SCP.renderResult(con, langName(l), r);
+  }).catch(function () {});
+}
+
+var SANDBOX = "allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads";
+
+/** Yeni sekmede de kum havuzu: sayfa tam ekran açılır ama sitenin verilerine erişemez. */
+function openInTab(html) {
+  if (bridge) { run(); return; } // uygulamada önizleme zaten tam ekran
+  var page = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+    + "<title>Önizleme</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block;background:#fff}</style></head>"
+    + "<body><iframe title='Önizleme' sandbox='" + SANDBOX + "' allow='fullscreen; clipboard-write; geolocation; camera; microphone' srcdoc=\""
+    + esc(html) + "\"></iframe></body></html>";
+  var w = window.open(URL.createObjectURL(new Blob([page], { type: "text/html;charset=utf-8" })), "_blank");
+  if (!w) toast("Açılır pencere engellendi");
+}
+
+// ------------------------------------------------------------ paketleme
+function exportPage(name, l, src) {
+  var html = localHtml(l, src);
+  if (html) {
+    if (l !== HTML) html = html.replace("<head>", "<head><title>" + esc(name) + "</title>");
+    return html;
+  }
+  var payload = JSON.stringify({ name: name, lang: l, langName: langName(l), code: src, stdin: stdin }).replace(/</g, "\\u003c");
+  return "<!DOCTYPE html>\n<html lang=\"tr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    + "<title>" + esc(name) + "</title><style>" + $("scp-console-css").textContent
+    + "html,body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif}"
+    + "header{display:flex;align-items:center;gap:8px;background:#161b22;padding:10px 14px;border-bottom:1px solid #30363d}"
+    + "header b{flex:1}header small{color:#8b949e}button{background:#238636;color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}"
+    + "#o{padding:12px}</style></head><body><header><b id=\"t\"></b><small id=\"s\"></small><button id=\"r\">⟳ Çalıştır</button></header>"
+    + "<div id=\"o\"></div><script>" + $("scp-engine").textContent + "<\/script><script>\"use strict\";var P=" + payload + ";"
+    + "document.getElementById('t').textContent=P.name;document.getElementById('s').textContent=P.langName;"
+    + "function go(){var o=document.getElementById('o');SCP.renderLoading(o,P.langName);"
+    + "SCP.run(P.lang,P.code,P.stdin).then(function(r){SCP.renderResult(o,P.langName,r);});}"
+    + "document.getElementById('r').onclick=go;go();<\/script></body></html>";
+}
+
+/** Uygulamada: APK / EXE / Linux programını telefonda üret. target: "apk" ya da 0,1,2 */
+function nativeBuild(target) {
+  if (!checkCode()) return;
+  save();
+  var l = effLang(), src = codeEl.value;
+  askName(function (n) {
+    native({ type: "build", target: String(target), name: n, lang: l, langName: langName(l), code: src, stdin: stdin, html: localHtml(l, src) || "" });
+  });
+}
+
+function askName(then) {
+  var inp = node("input", { value: store.getItem("scp.appName") || "Uygulamam", maxLength: 50 });
+  var ok = function () {
+    var n = inp.value.trim().replace(/[\u0000-\u001f]/g, "") || "Uygulamam";
+    store.setItem("scp.appName", n);
+    then(n);
+  };
+  inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); ok(); closeD(); } });
+  var closeD = dialog("Uygulamanın adı", node("div", {}, [inp]), [["İptal"], ["Oluştur", ok]]);
+}
+
+function packageDialog() {
+  if (!checkCode()) return;
+  save();
+  var l = effLang();
+  var list = node("div", { className: "list" });
+  var close;
+  var add = function (text, fn) { list.append(node("button", { text: text, onclick: function () { close(); fn(); } })); };
+  add("🌐  Tek dosya web uygulaması (.html)", function () {
+    askName(function (n) {
+      download(safeName(n) + ".html", exportPage(n, l, codeEl.value), "text/html;charset=utf-8");
+      toast(isLocal(l) ? "İndirildi: internetsiz çalışır" : "İndirildi: açılınca kodu çevrimiçi çalıştırır");
+    });
+  });
+  if (bridge) {
+    add("📱  Android (APK)", function () { nativeBuild("apk"); });
+    add("🪟  Windows (.exe)", function () { nativeBuild(0); });
+    add("🐧  Linux (x64)", function () { nativeBuild(1); });
+    add("🐧  Linux (ARM64 / Raspberry Pi)", function () { nativeBuild(2); });
+    close = dialog("📦 Ne yapalım? (" + langName(l) + ")", list, [["İptal"]]);
+    return;
+  }
+  var native = function () {
+    dialog("📱 APK / 🪟 EXE / 🐧 Linux",
+      "Tarayıcı imzalı APK ya da EXE üretemez. Bunları scp Android uygulaması yapar:\n\n"
+      + "1. Kodu kopyala\n2. scp uygulamasında yapıştır\n3. 📦 Paketle → APK, EXE ya da Linux",
+      [["Kapat"], ["Kodu kopyala", function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(codeEl.value) : Promise.reject())
+          .then(function () { toast("Kod kopyalandı"); }, function () { codeEl.select(); toast("Seçildi: Ctrl+C ile kopyala"); });
+      }]]);
+  };
+  add("📱  Android (APK)", native);
+  add("🪟  Windows (.exe)", native);
+  add("🐧  Linux", native);
+  close = dialog("📦 Ne yapalım? (" + langName(l) + ")", list, [["İptal"]]);
+}
+
+// ------------------------------------------------------------ diyaloglar
+function langDialog() {
+  var search = node("input", { placeholder: "Dil ara…", type: "search" });
+  var list = node("div", { className: "list" });
+  var close;
+  var groups = [["Tarayıcıda (internetsiz)", function (id) { return isLocal(id); }],
+    ["Çevrimiçi derleyici", function (id) { return !isLocal(id); }]];
+  var render = function () {
+    var q = search.value.trim().toLowerCase();
+    list.replaceChildren();
+    if (!q) list.append(node("button", { text: "🔍 Otomatik algıla", className: lang === AUTO ? "sel" : "", onclick: function () { setLang(AUTO); close(); } }));
+    groups.forEach(function (g) {
+      var items = LANGS.filter(function (x) { return g[1](x[0]) && (!q || x[1].toLowerCase().indexOf(q) >= 0); });
+      if (!items.length) return;
+      list.append(node("div", { className: "g", text: g[0] }));
+      items.forEach(function (x) {
+        list.append(node("button", { text: x[1], className: lang === x[0] ? "sel" : "", onclick: function () { setLang(x[0]); close(); } }));
+      });
+    });
+  };
+  search.addEventListener("input", render);
+  search.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { var b = list.querySelector("button"); if (b) b.click(); }
+  });
+  render();
+  close = dialog("Dil seç (" + LANGS.length + " dil)", node("div", {}, [search, list]), [["Kapat"]]);
+}
+
+function stdinDialog() {
+  var ta = node("textarea", { value: stdin, placeholder: "Programın okuyacağı girdi (input(), Scanner, cin ...)" });
+  dialog("Program girdisi (stdin)", node("div", {}, [ta]), [["İptal"], ["Kaydet", function () {
+    stdin = ta.value;
+    store.setItem("scp.stdin", stdin);
+    toast("Girdi kaydedildi");
+  }]]);
+}
+
+function aboutDialog() {
+  var extra = appInfo ? "\n\nSürüm " + appInfo.version + "\nGerçek scp'nin imza parmak izi (SHA-256):\n" + appInfo.fingerprint
+    + "\nBaşka bir yerden indirdiğin scp'de bu değer farklıysa o kopya sahtedir." : "";
+  dialog(bridge ? "scp" : "scp (web sürümü)",
+    (bridge ? "Kodu yapıştır, ▶ ile çalıştır, 📦 ile APK / EXE / Linux programı ya da web uygulaması yap.\n\n"
+      : "Kodu yapıştır, ▶ ile çalıştır, 📦 ile tek dosya web uygulaması yap.\n\n")
+    + "• HTML, JavaScript, Markdown, JSON: tarayıcıda, internetsiz çalışır. Önizleme güvenli bir kum havuzunda açılır.\n"
+    + "• Kotlin: api.kotlinlang.org\n"
+    + "• Java, Python, C, C++, C#, Go, Rust, PHP ve diğerleri: wandbox.org\n"
+    + "• Dart, Fortran, COBOL, Ada, F# ve diğerleri: godbolt.org\n\n"
+    + "Bu diller için internet gerekir; kodun bu sunuculara gönderilir (ayrıntı: Gizlilik). Kod ve ayarların yalnızca bu tarayıcıda saklanır.\n\n"
+    + "Klavye: Ctrl+Enter çalıştır, Tab girinti." + extra, [["Gizlilik", function () { setTimeout(privacyDialog, 0); }], ["Tamam"]]);
+}
+
+function privacyDialog() {
+  dialog("🔒 Gizlilik",
+    "scp hesap istemez, çerez kullanmaz, ziyaretçi takibi (analitik) yapmaz ve bu sitenin sahibine hiçbir veri göndermez.\n\n"
+    + "Tarayıcında saklananlar: yazdığın kod, seçtiğin dil, program girdisi ve son uygulama adı. Bunlar yalnızca bu cihazdaki "
+    + "tarayıcının deposunda (localStorage) durur. ⋮ → Temizle kodu siler; tarayıcının site verilerini silmek hepsini siler.\n\n"
+    + "Dışarı gönderilenler: yalnızca çevrimiçi derleyici gereken bir dili (Kotlin, Java, Python, C++, Fortran...) çalıştırdığında, "
+    + "kodun ve program girdin şu hizmetlere gönderilir:\n"
+    + "• wandbox.org\n• godbolt.org (Compiler Explorer)\n• api.kotlinlang.org (JetBrains)\n"
+    + "Bu hizmetler kendi gizlilik kurallarına tabidir; IP adresini görebilirler. Gizli bilgi (parola, kişisel veri) içeren kodu çalıştırma.\n\n"
+    + "HTML, JavaScript, Markdown ve JSON hiçbir yere gönderilmez; tarayıcında, ayrı ve güvenli bir alanda (kum havuzu) çalışır.");
+}
+
+function openFile() { $("fileIn").value = ""; $("fileIn").click(); }
+
+$("fileIn").addEventListener("change", function () {
+  var f = this.files[0];
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { toast("Dosya çok büyük (en fazla 5 MB)"); return; }
+  f.text().then(function (t) {
+    codeEl.value = t;
+    var l = fromExt(f.name);
+    if (l) setLang(l); else updateLang();
+    save();
+    toast(f.name + " açıldı");
+  });
+});
+
+function pasteClip() {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { codeEl.focus(); toast("Ctrl+V / uzun bas → Yapıştır"); return; }
+  navigator.clipboard.readText().then(function (t) {
+    if (!t) { toast("Pano boş"); return; }
+    codeEl.value = t; save(); updateLang();
+  }, function () { codeEl.focus(); toast("İzin yok: Ctrl+V / uzun bas → Yapıştır"); });
+}
+
+// ------------------------------------------------------------ ⋮ menüsü
+var MENU = [
+  ["▶  Webde çalıştır", run],
+  ["📦  Paketle", packageDialog],
+  ["🌐  Dil seç", langDialog],
+  ["🧭  Yeni sekmede aç (HTML/JS/MD)", function () {
+    if (!checkCode()) return;
+    var h = localHtml(effLang(), codeEl.value);
+    if (h) openInTab(h); else toast(langName(effLang()) + " tarayıcıda açılamaz, ▶ Webde çalıştır'ı kullan");
+  }],
+  ["⌨  Program girdisi (stdin)", stdinDialog],
+  ["📂  Dosya aç", openFile],
+  ["💾  Kodu dosyaya kaydet", function () { if (checkCode()) download("kod." + ext(effLang()), codeEl.value); }],
+  ["📋  Panodan yapıştır", pasteClip],
+  ["✨  Örnek kod", function () {
+    var l = byId(effLang());
+    codeEl.value = (l && l[3]) || byId(HTML)[3];
+    save(); updateLang();
+  }],
+  ["🗑  Temizle", function () { codeEl.value = ""; save(); updateLang(); codeEl.focus(); }],
+  ["🔒  Gizlilik", privacyDialog],
+  ["ℹ  Hakkında", aboutDialog]
+];
+var APP_MENU = [
+  ["📱  APK yap (Android)", function () { nativeBuild("apk"); }],
+  ["🪟  EXE yap (Windows)", function () { nativeBuild(0); }],
+  ["🐧  Linux programı yap", function () {
+    var list = node("div", { className: "list" }), close;
+    [["Linux (x64)", 1], ["Linux (ARM64 / Raspberry Pi)", 2]].forEach(function (t) {
+      list.append(node("button", { text: t[0], onclick: function () { close(); nativeBuild(t[1]); } }));
+    });
+    close = dialog("🐧 Linux programı", list, [["İptal"]]);
+  }]
+];
+var menu = $("menu");
+function buildMenu() {
+  menu.replaceChildren();
+  var items = MENU.slice();
+  if (bridge) {
+    items.splice(2, 0, APP_MENU[0], APP_MENU[1], APP_MENU[2]);
+    items = items.filter(function (m) { return m[0].indexOf("Yeni sekmede") < 0; });
+    items.splice(items.length - 2, 0, ["🔑  İmza anahtarım", function () { native({ type: "keys" }); }]);
+  }
+  items.forEach(function (m) {
+    menu.append(node("button", { text: m[0], role: "menuitem", onclick: function () { closeMenu(); m[1](); } }));
+  });
+}
+buildMenu();
+function closeMenu() { menu.classList.remove("open"); }
+$("menuBtn").addEventListener("click", function (e) {
+  e.stopPropagation();
+  menu.classList.toggle("open");
+  if (menu.classList.contains("open")) menu.querySelector("button").focus();
+});
+document.addEventListener("click", function (e) { if (!menu.contains(e.target)) closeMenu(); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+
+// ------------------------------------------------------------ olaylar
+$("runBtn").addEventListener("click", run);
+$("runTop").addEventListener("click", run);
+$("pkgBtn").addEventListener("click", packageDialog);
+$("langBtn").addEventListener("click", langDialog);
+$("rBack").addEventListener("click", function () { history.back(); });
+$("rAgain").addEventListener("click", run);
+$("rTab").addEventListener("click", function () { if (lastHtml) openInTab(lastHtml); });
+window.addEventListener("popstate", function () { if ($("runner").classList.contains("open")) closeRunner(); });
+
+var saveTimer;
+codeEl.addEventListener("input", function () {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 400);
+  updateLang();
+});
+codeEl.addEventListener("keydown", function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); return; }
+  if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey) {
+    e.preventDefault();
+    var s = codeEl.selectionStart, en = codeEl.selectionEnd;
+    codeEl.setRangeText("    ", s, en, "end");
+    codeEl.dispatchEvent(new Event("input"));
+  }
+});
+window.addEventListener("beforeunload", save);
+
+codeEl.value = store.getItem("scp.code") || "";
+updateLang();
+</script>
+</body>
+</html>

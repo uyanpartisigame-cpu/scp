@@ -1,0 +1,17 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Sal - Tüm Canavarlar",
+    "description": "Sohbete 'sal' yaz: bütün kötü ve güçlü yaratıklar yanında belirir. (Beta API'leri açık olmalı)",
+    "uuid": "515c905c-3a9b-4b28-b816-993fe2bf3142",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 100]
+  },
+  "modules": [
+    { "type": "data", "uuid": "10018d6f-d93c-4763-b413-57ee27bcfb92", "version": [1, 0, 0] },
+    { "type": "script", "language": "javascript", "entry": "scripts/main.js", "uuid": "60f3e905-5006-4811-b1d6-a14e4fb314cf", "version": [1, 0, 0] }
+  ],
+  "dependencies": [
+    { "module_name": "@minecraft/server", "version": "beta" }
+  ]
+}

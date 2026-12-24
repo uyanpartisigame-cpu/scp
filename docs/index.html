@@ -3,8 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>scp - Kodu yapıştır, çalıştır</title>
-<meta name="description" content="scp: Kodu yapıştır, dili seç, çalıştır. HTML önizleme, sesli okuma, APK, Windows ve Linux programı üretme.">
+<title>scp – Telefonda kod çalıştırma ve APK yapma uygulaması</title>
+<meta name="description" content="scp, Android telefonda kod çalıştırma uygulaması. Python, Java, Kotlin, C++ ve HTML dahil 47 dil. Kodundan APK, Windows ve Linux programı yap. Ücretsiz.">
+<link rel="canonical" href="https://uyanpartisigame-cpu.github.io/scp/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:url" content="https://uyanpartisigame-cpu.github.io/scp/">
+<meta property="og:title" content="scp – Telefonda kod çalıştır, APK yap">
+<meta property="og:description" content="Kodu yapıştır, dili seç, çalıştır. 47 dil, ücretsiz.">
 <style>
   :root { --bg:#0D1117; --card:#161B22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --green:#3fb950; }
   * { box-sizing: border-box; }
@@ -15,7 +21,14 @@
   h1 { font-size: 34px; margin: 8px 0; }
   .lead { color: var(--muted); font-size: 18px; max-width: 640px; margin: 0 auto 28px; }
   .btn { display:inline-block; background:var(--green); color:#0D1117; padding:14px 28px; border-radius:10px; font-weight:700; text-decoration:none; font-size:17px; }
-  .btn.sec { background:transparent; color:var(--text); border:1px solid var(--line); margin-left: 8px; }
+  .btn.sec { background:transparent; color:var(--text); border:1px solid var(--line); }
+  .btns { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+  .langs { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; }
+  .langs li { margin:0; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 12px; font-size:14px; color:var(--text); }
+  .text p, details p { color:var(--muted); }
+  details { border-bottom:1px solid var(--line); padding:14px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  html { overflow-wrap:break-word; }
   .small { color: var(--muted); font-size: 14px; margin-top: 12px; }
   h2 { font-size: 24px; margin-top: 48px; }
   .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap:16px; margin-top:16px; }
@@ -33,10 +46,10 @@
 
 <header class="hero">
   <div class="logo">&gt;_</div>
-  <h1>scp</h1>
-  <p class="lead">Kodu yapıştır, dili seç, çalıştır. HTML önizleme, sesli okuma ve 47 dil. Telefonda APK, bilgisayarda Windows (.exe) ve Linux programı üret.</p>
-  <a class="btn" href="https://github.com/uyanpartisigame-cpu/scp/releases/download/v2.0/scp.apk">Android için indir (APK)</a>
-  <a class="btn sec" href="https://github.com/uyanpartisigame-cpu/scp/releases/tag/v2.0">Tüm sürümler</a>
+  <h1>scp: telefonda kod çalıştırma uygulaması</h1>
+  <p class="lead">Kodu yapıştır, dili seç, çalıştır. 47 dil, HTML önizleme ve sesli okuma. İstersen kodundan APK, Windows (.exe) veya Linux programı yap.</p>
+  <div class="btns"><a class="btn" href="https://github.com/uyanpartisigame-cpu/scp/releases/download/v2.0/scp.apk">Android için indir (APK)</a>
+  <a class="btn sec" href="https://github.com/uyanpartisigame-cpu/scp/releases/tag/v2.0">Tüm sürümler</a></div>
   <p class="small">Sürüm 2.0 · 7,64 MB · Android 8.0 ve üzeri</p>
 </header>
 
@@ -52,6 +65,20 @@
   </div>
 </section>
 
+<section class="text">
+  <h2>scp nedir?</h2>
+  <p>scp, bilgisayar olmadan kod denemek isteyenler için yapılmış ücretsiz bir Android uygulamasıdır. Bir kodu kopyalayıp uygulamaya yapıştırırsın, scp dili tanımaya çalışır ve sonucu ekranda gösterir. Kod öğrenirken örnekleri denemek, ödev kontrol etmek veya hazır bir HTML sayfasını açmak için kullanabilirsin.</p>
+  <h2>Nasıl kullanılır?</h2>
+  <ol>
+    <li>Kodunu kutuya yapıştır.</li>
+    <li>Dili kontrol et; yanlış tanındıysa listeden seç.</li>
+    <li>Çalıştır düğmesine bas.</li>
+    <li>Kodunu uygulamaya çevirmek için sağ üstteki üç nokta menüsünden APK, Windows veya Linux seçeneğini kullan.</li>
+  </ol>
+  <h2>Desteklenen 47 dil ve biçim</h2>
+  <ul class="langs"><li>HTML / CSS / JS</li><li>JavaScript</li><li>Markdown</li><li>JSON</li><li>Kotlin</li><li>Java</li><li>Python</li><li>C</li><li>C++</li><li>C#</li><li>Go</li><li>Rust</li><li>PHP</li><li>Ruby</li><li>Swift</li><li>TypeScript</li><li>Node.js</li><li>Bash</li><li>Lua</li><li>Perl</li><li>R</li><li>Scala</li><li>Haskell</li><li>SQL</li><li>Julia</li><li>Zig</li><li>Nim</li><li>Pascal</li><li>OCaml</li><li>D</li><li>Groovy</li><li>Crystal</li><li>Common Lisp</li><li>Dart</li><li>Fortran</li><li>COBOL</li><li>Ada</li><li>F#</li><li>Visual Basic .NET</li><li>Objective-C</li><li>Objective-C++</li><li>Raku</li><li>Odin</li><li>Mojo</li><li>Modula-2</li><li>Vala</li><li>Carbon</li></ul>
+</section>
+
 <section>
   <h2>Nasıl kurulur?</h2>
   <ol>
@@ -62,8 +89,19 @@
   <p class="small">Google Play'de değildir; uygulama doğrudan bu sayfadan indirilir. Kaynak kod: <a href="https://github.com/uyanpartisigame-cpu/scp">GitHub</a></p>
 </section>
 
+<section id="sss">
+  <h2>Sık sorulan sorular</h2>
+  <details><summary>scp ücretsiz mi?</summary><p>Evet. Üyelik ve ödeme istemez.</p></details>
+  <details><summary>İnternet gerekiyor mu?</summary><p>HTML, JavaScript, Markdown ve JSON telefonunda çalışır. Python, Java, Kotlin, C++ gibi diğer diller internet ister, çünkü kod çevrimiçi derleyicilerde çalıştırılır.</p></details>
+  <details><summary>Kodum bir yere gönderiliyor mu?</summary><p>HTML, JavaScript, Markdown ve JSON kodun derleyicilere gönderilmez. Diğer dillerde kodun ve program girdin wandbox.org, godbolt.org veya api.kotlinlang.org hizmetlerine gönderilir. Bu yüzden koduna şifre veya kişisel bilgi yazma.</p></details>
+  <details><summary>Yaptığım APK'yı başkalarına verebilir miyim?</summary><p>Evet. APK, telefonunda oluşturulan sana özel bir anahtarla imzalanır. Uygulamana ileride güncelleme çıkarabilmek için menüdeki “İmza anahtarım” bölümünden anahtarını yedekle.</p></details>
+  <details><summary>Yaptığım programlar internetsiz çalışır mı?</summary><p>HTML, JavaScript, Markdown ve JSON ile yapılanlar için scp'nin sunuculara ihtiyacı yoktur. Diğer dillerle yapılan programlar çalışırken internet ister.</p></details>
+  <details><summary>Android neden uyarı gösteriyor?</summary><p>scp Google Play yerine bu siteden indirildiği için Android kurulumdan önce izin ister.</p></details>
+  <details><summary>iPhone'da çalışır mı?</summary><p>Hayır, uygulama şu an yalnızca Android 8.0 ve üzeri içindir.</p></details>
+</section>
+
 <footer>
-  scp · <a href="https://github.com/uyanpartisigame-cpu/scp">Kaynak kod</a> · <a href="https://github.com/uyanpartisigame-cpu/scp/blob/main/README.md">Gizlilik ve güvenlik</a>
+  scp · <a href="https://github.com/uyanpartisigame-cpu/scp">Kaynak kod</a> · <a href="#sss">Gizlilik ve güvenlik</a>
 </footer>
 
 </body>

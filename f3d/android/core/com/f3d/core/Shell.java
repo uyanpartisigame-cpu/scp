@@ -34,6 +34,9 @@ public class Shell {
 
     public final WebView web;
     private final Activity act;
+    private final Runnable stop;
+    private boolean dead;
+    private static long lastCrash;
 
     @SuppressLint("SetJavaScriptEnabled")
     public Shell(Activity a, final Files files, Object bridge) {
@@ -46,6 +49,7 @@ public class Shell {
             w.setAttributes(p);
         }
         web = new WebView(a);
+        stop = web::onPause;
         web.setBackgroundColor(Color.rgb(20, 26, 38));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings s = web.getSettings();
@@ -58,7 +62,7 @@ public class Shell {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(files, r); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().equals(ORIGIN); }
-            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { act.recreate(); return true; }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { crashed(); return true; }
         });
         web.addJavascriptInterface(bridge, "F3DHost");
         FrameLayout root = new FrameLayout(a);
@@ -90,17 +94,38 @@ public class Shell {
         }
     }
 
-    public void js(String code) { web.evaluateJavascript(code, null); }
+    public void js(String code) { if (!dead) web.evaluateJavascript(code, null); }
 
-    public void pause() { js("window.f3dPause&&f3dPause()"); web.postDelayed(web::onPause, 60); }
-    public void resume() { web.onResume(); js("window.f3dResume&&f3dResume()"); immersive(); }
+    /** Çizim süreci çökerse bir kez yeniden açar; hemen yine çökerse döngüye girmeden ne yapılacağını söyler. */
+    private void crashed() {
+        dead = true;
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean again = lastCrash != 0 && now - lastCrash < 120000;
+        lastCrash = now;
+        if (!again) { act.recreate(); return; }
+        android.widget.TextView t = new android.widget.TextView(act);
+        t.setText("Görüntü motoru açılamadı.\n\nPlay Store'dan \"Android System WebView\" ve \"Chrome\" uygulamalarını güncelle, sonra yeniden aç. Oyunun çok büyükse grafik kalitesini düşür.");
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(17);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setPadding(60, 40, 60, 40);
+        FrameLayout root = (FrameLayout) web.getParent();
+        root.removeView(web);
+        root.addView(t, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    public void pause() { js("window.f3dPause&&f3dPause()"); web.postDelayed(stop, 60); }
+    public void resume() { web.removeCallbacks(stop); if (dead) return; web.onResume(); js("window.f3dResume&&f3dResume()"); immersive(); }
 
     public void back() {
+        if (dead) { act.finish(); return; }
         web.evaluateJavascript("!!(window.f3dBack&&f3dBack())", r -> { if (!"true".equals(r)) act.moveTaskToBack(true); });
     }
 
     public void destroy() {
-        ((FrameLayout) web.getParent()).removeView(web);
+        web.removeCallbacks(stop);
+        dead = true;
+        if (web.getParent() != null) ((FrameLayout) web.getParent()).removeView(web);
         web.destroy();
     }
 

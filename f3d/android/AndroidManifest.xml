@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.f3d.app" android:versionCode="1" android:versionName="1.0">
+    <!-- İnternet izni bilerek yok: projelerdeki kodlar dışarıya veri gönderemez. -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application android:label="F3D" android:icon="@drawable/ic_launcher" android:theme="@style/F3D" android:hardwareAccelerated="true"
+        android:allowBackup="false" android:largeHeap="true" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="userLandscape"
+            android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <provider android:name=".FilesProvider" android:authorities="com.f3d.app.files" android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>

@@ -1,0 +1,30 @@
+# F3D
+
+Android'de çalışan 3D oyun motoru ve editörü. Oyunu telefonda yaparsın, dener ve ayrı bir APK olarak çıkarırsın. İnternet gerekmez.
+
+## Derleme
+`./build.sh` → `f3d.apk` (Node 18+, JDK 11+, Android SDK build-tools 35 ve platform 35, openssl)
+
+Test: `test/run.sh proje.json oyun.apk` telefondaki dışa aktarma yolunu masaüstünde çalıştırır.
+
+## Yapı
+| Yer | Ne yapar |
+| --- | --- |
+| `web/src/stage.js` | Görüntü: kalite seviyeleri, gökyüzü, su, arazi, çim, malzemeler (three.js) |
+| `web/src/models.js` | Kodla üretilen yumuşak hatlı modeller ve karakter animasyonları |
+| `web/src/game.js` | Oyun döngüsü: fizik (Rapier), oyuncu, düşman, araba, kurallar, kod |
+| `web/src/schema.js` | Nesne türleri, davranışlar, kurallar. Editör panelleri buradan üretilir |
+| `web/src/editor.js` | Editör arayüzü |
+| `web/src/templates.js` | Hazır başlangıç oyunları |
+| `android/core` | Editör ve oyunların ortak WebView kabuğu |
+| `android/app` | Proje deposu, dosya seçme, APK yapma |
+
+APK yapma ve imzalama kodu üst klasördeki `scp` ile ortaktır (`ApkBuilder`, `Keys`, `Axml`).
+
+## Kalite seviyeleri
+En düşük, Düşük, Orta, Yüksek, En yüksek ve Otomatik. Otomatik, oyun takılırsa önce çözünürlüğü sonra seviyeyi düşürür; telefon rahatsa yükseltir.
+
+## Güvenlik
+- `keys/` F3D'nin yayın anahtarıdır, depoya girmez. Kaybolursa mevcut kurulumların üstüne güncelleme çıkarılamaz; yedekle.
+- Dışa aktarılan oyunlar her telefonun kendi anahtarıyla imzalanır.
+- Uygulamanın ve oyunların internet izni yoktur; başkasından alınan projedeki kod dışarıya veri gönderemez.

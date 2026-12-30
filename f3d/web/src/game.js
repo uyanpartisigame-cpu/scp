@@ -310,19 +310,17 @@ export class Game {
     if (act && I.pressed.has('use')) { if (act === 'exit') this.exitCar(); else if (act.vc) this.enterCar(act); else if (act.comps.npc) this.startTalk(act); if (act.r) { this.fireOn(act, 'use'); this.call(act, 'onUse'); } }
     this.camStep(dt); this.hud();
   }
-  // otomatik kalite: düşükten başlar. Takılırsa önce çözünürlük, sonra seviye düşer; telefon rahatsa yükselir ve sonucu hatırlar
+  // otomatik kalite: önce çözünürlük, sonra seviye düşer; bolca pay varsa yükselir
   measure(raw) {
     if (raw > .5) return; this.fpsT += raw; this.fpsN++; if (this.fpsT < 1) return; const f = this.fpsN / this.fpsT; this.fpsNow = f; this.fpsT = this.fpsN = 0; this.el.fps.textContent = this.set.fps ? `${Math.round(f)} FPS · ${QUALITY[this.stage.level].label}` : ''; if (this.quality !== 'auto' || this.state !== 'play' || this.t < this.settle) return;
-    const st = this.stage, i = LEVELS.indexOf(this.autoLevel), go = k => { this.autoLevel = LEVELS[k]; try { localStorage.setItem('f3d:auto', this.autoLevel); } catch { } this.applyQuality(); this.refreshVisuals(); };
-    if (f < 46) { this.fast = 0; if (++this.slow >= (f < 28 ? 1 : 2)) { this.slow = 0; this.noUp = true; if (i > 0 && (f < 30 || st.scaleK < .75)) go(i - 1); else if (st.scaleK > .6) { st.scaleK -= f < 30 ? .25 : .15; st.resize(); } } }
-    else { this.slow = 0; if (f > 56 && !this.noUp && i < 3 && ++this.fast >= 5) { this.fast = 0; go(i + 1); } }
+    const st = this.stage, i = LEVELS.indexOf(this.autoLevel); if (f < 42) { this.fast = 0; if (++this.slow >= 2) { this.slow = 0; this.noUp = true; if (st.scaleK > .75) { st.scaleK -= .15; st.resize(); } else if (i > 0) { this.autoLevel = LEVELS[i - 1]; this.applyQuality(); this.refreshVisuals(); } } } else { this.slow = 0; if (f > 57 && !this.noUp && i < 3 && ++this.fast >= 6) { this.fast = 0; this.autoLevel = LEVELS[i + 1]; this.applyQuality(); this.refreshVisuals(); } }
   }
   hide() { if (this.state === 'play') this.pause(); suspend(); this.ents.forEach(e => e.snd?.pause()); } resume() { resume(); this.ents.forEach(e => e.snd?.play().catch(() => { })); }
   dispose() { this.dead = true; clearTimeout(this.tt); this.freeWorld(); this.bur?.dispose(); this.input.dispose(); removeEventListener('keydown', this.escH); this.stage.grassAt = null; this.ui.innerHTML = ''; }
 }
 // doğa nesnelerinde ucuz çarpışma: gövde silindiri ya da dış kabuk
 const TRUNK = { tree: [.27, 3.6], pine: [.3, 4.4], palm: [.18, 3.5], lamp: [.12, 2.9], cactus: [.3, 1.9] }, HULL = new Set(['rock', 'cliff', 'barrel']);
-export function autoStart() { try { const l = localStorage.getItem('f3d:auto'); if (LEVELS.includes(l)) return l; } catch { } return 'low'; }
+export const autoStart = () => 'medium'; // otomatik kalite Orta'dan başlar
 // sıfır alanlı üçgenler fizik motorunu çökertir (küre kutupları gibi)
 function solidTris(p, idx) {
   const out = [], a = new V3(), b = new V3(), c = new V3(); for (let i = 0; i < idx.length; i += 3) { a.fromArray(p, idx[i] * 3); b.fromArray(p, idx[i + 1] * 3).sub(a); c.fromArray(p, idx[i + 2] * 3).sub(a); if (b.cross(c).lengthSq() > 1e-12) out.push(idx[i], idx[i + 1], idx[i + 2]); }

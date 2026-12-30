@@ -11,10 +11,10 @@ import { SKIES } from './schema.js';
 import { setLod, propGeometry, isProp, isRig, makeRig, MODEL_COLORS, rng } from './models.js';
 
 export const QUALITY = {
-  potato: { label: 'En düşük', px: .5, lod: .45, std: 0, shadow: 0, far: 90, grass: 0, lights: 0, parts: .35 },
-  low: { label: 'Düşük', px: .75, lod: .6, std: 0, shadow: 0, far: 150, grass: 0, lights: 1, parts: .6 },
-  medium: { label: 'Orta', px: 1, lod: .8, std: 0, shadow: 1024, far: 240, grass: 3500, gr: 22, lights: 3, parts: 1 },
-  high: { label: 'Yüksek', px: 1.5, lod: 1.15, std: 1, shadow: 2048, far: 420, grass: 16000, gr: 38, lights: 5, parts: 1, env: 1, bloom: 1 },
+  potato: { label: 'En düşük', px: .5, lod: .55, std: 0, shadow: 0, far: 90, grass: 0, lights: 0, parts: .35 },
+  low: { label: 'Düşük', px: .75, lod: .75, std: 0, shadow: 0, far: 150, grass: 0, lights: 1, parts: .6 },
+  medium: { label: 'Orta', px: 1, lod: 1, std: 0, shadow: 1024, far: 240, grass: 5000, gr: 26, lights: 3, parts: 1 },
+  high: { label: 'Yüksek', px: 1.5, lod: 1.35, std: 1, shadow: 2048, far: 420, grass: 16000, gr: 38, lights: 5, parts: 1, env: 1, bloom: 1 },
   ultra: { label: 'En yüksek', px: 3, lod: 2, std: 1, shadow: 4096, far: 900, grass: 45000, gr: 55, lights: 8, parts: 1.5, env: 1, bloom: 1, ao: 1 },
 };
 export const LEVELS = Object.keys(QUALITY);
@@ -60,7 +60,7 @@ export function updateTerrain(g, t) {
 export class Stage {
   constructor(canvas, host) {
     this.host = host; this.pid = '';
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: !['potato', 'low'].includes(host.level || 'low'), stencil: false, powerPreference: 'high-performance' });
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: false, powerPreference: 'high-performance' });
     this.r.toneMapping = THREE.NeutralToneMapping; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(60, 1, .1, 1000);
     this.time = { value: 0 }; this.mats = new Map(); this.tex = new Map(); this.glbs = new Map(); this.level = 'medium'; this.q = QUALITY.medium; this.scaleK = 1;
@@ -107,7 +107,7 @@ export class Stage {
   setQuality(level) {
     const q = this.q = QUALITY[level]; this.level = level; setLod(q.lod);
     this.mats.forEach(m => m.dispose()); this.mats.clear();
-    this.r.shadowMap.enabled = !!q.shadow; this.r.shadowMap.type = q.std ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.needsUpdate = true; this.sun.castShadow = !!q.shadow;
+    this.r.shadowMap.enabled = !!q.shadow; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.needsUpdate = true; this.sun.castShadow = !!q.shadow;
     if (q.shadow) { const s = this.sun.shadow; s.map?.dispose(); s.map = null; s.mapSize.set(q.shadow, q.shadow); const e = this.shR = q.shadow > 2048 ? 42 : q.shadow > 1024 ? 32 : 24; Object.assign(s.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 220 }); s.camera.updateProjectionMatrix(); }
     this.lightPool.forEach(l => this.scene.remove(l)); this.lightPool = Array.from({ length: q.lights }, () => { const l = new THREE.PointLight('#fff', 0, 10, 1.4); this.scene.add(l); return l; });
     this.disposePost(); this.resize();
@@ -115,7 +115,7 @@ export class Stage {
   disposePost() { if (this.comp) { this.comp.passes.forEach(p => p.dispose?.()); this.comp.dispose(); this.comp = null; } }
   resize() {
     const c = this.r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, q = this.q;
-    const px = Math.max(.35, Math.min(devicePixelRatio || 1, q.px) * this.scaleK);
+    const px = Math.max(.35, Math.min(devicePixelRatio || 1, q.px === 1 || q.px < 1 ? q.px * Math.min(1.4, devicePixelRatio || 1) : q.px) * this.scaleK);
     this.r.setPixelRatio(px); this.r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.comp?.setPixelRatio(px); this.comp?.setSize(w, h);
   }
   makePost() {
@@ -134,7 +134,7 @@ export class Stage {
     this.clouds.children.forEach(c => { c.position.x += dt * c.userData.v; if (c.position.x > cam.position.x + 260) c.position.x -= 520; });
     if (this.grassU) this.grassU.cam.value.copy(this.grassAt || cam.position);
     this.updateLamps();
-    if (this.q.shadow && (this.fr = (this.fr || 0) + 1) % (this.q.std ? 1 : this.shEvery || 2) === 0) this.r.shadowMap.needsUpdate = true; // gölge her karede yenilenmez
+    if (this.q.shadow && (this.fr = (this.fr || 0) + 1) % (this.shEvery || 1) === 0) this.r.shadowMap.needsUpdate = true; // editörde gölge seyrek yenilenir
     if (this.q.bloom) { if (!this.comp) this.makePost(); this.comp.render(dt); } else this.r.render(this.scene, cam);
   }
   updateLamps() {
@@ -158,7 +158,7 @@ export class Stage {
   terrainMat() {
     let m = this.mats.get('terrain'); if (m) return m;
     m = this.q.std ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }) : new THREE.MeshLambertMaterial({ vertexColors: true });
-    if (this.q.shadow) m.onBeforeCompile = s => {
+    if (this.q !== QUALITY.potato) m.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;float hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`)
         .replace('#include <color_fragment>', '#include <color_fragment>\nfloat nn=ns(vWp.xz*.35)*.5+ns(vWp.xz*2.3)*.3+ns(vWp.xz*9.+vWp.y*4.)*.2;diffuseColor.rgb*=.84+nn*.32;');

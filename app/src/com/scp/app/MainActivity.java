@@ -93,9 +93,10 @@ public class MainActivity extends Activity {
             h.put("Cache-Control", "no-store");
             h.put("X-Content-Type-Options", "nosniff");
             String path = u.getPath();
-            if ("/".equals(path) || "/scp.html".equals(path)) {
+            if ("/".equals(path) || "/scp.html".equals(path) || "/motor.html".equals(path)) {
                 try {
-                    return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, getAssets().open("scp.html"));
+                    return new WebResourceResponse("text/html", "utf-8", 200, "OK", h,
+                            getAssets().open("/motor.html".equals(path) ? "motor.html" : "scp.html")); // motor: oyun motoru
                 } catch (IOException e) {
                     return new WebResourceResponse("text/plain", "utf-8", 500, "Error", h, null);
                 }
@@ -122,7 +123,7 @@ public class MainActivity extends Activity {
         @Override public void onPageFinished(WebView v, String url) {
             if (url == null || !url.startsWith("https://" + HOST + "/")) return;
             openBridge();
-            if (incomingText != null) {
+            if (incomingText != null && !url.contains("/motor.html")) {
                 setCode(incomingText);
                 incomingText = null;
             }
@@ -130,6 +131,7 @@ public class MainActivity extends Activity {
     }
 
     private void openBridge() {
+        if (port != null) try { port.close(); } catch (Exception ignored) {} // önceki sayfanın kanalı
         WebMessagePort[] ch = web.createWebMessageChannel();
         port = ch[0];
         port.setWebMessageCallback(new Callback());
@@ -468,7 +470,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String t = incoming(i);
-        if (t != null) setCode(t);
+        if (t == null) return;
+        if (web.getUrl() != null && web.getUrl().contains("/motor.html")) { // motor açıkken gelen kod: ana ekranda göster
+            incomingText = t;
+            web.loadUrl(HOME);
+        } else setCode(t);
     }
 
     // ------------------------------------------------------------ yardımcılar

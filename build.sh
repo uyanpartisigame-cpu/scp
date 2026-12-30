@@ -30,7 +30,7 @@ jc -classpath $JAR -d build/t/classes $(find core -name '*.java')
 $BT/d8 --release --min-api 24 --lib $JAR --output build/t/dex $(find build/t/classes -name '*.class')
 cp build/t/base.apk build/assets/template.apk
 (cd build/t/dex && zip -q ../../assets/template.apk classes.dex)
-python3 web/make.py && cp web/scp.html build/assets/
+python3 web/make.py && cp web/scp.html motor/motor.html build/assets/
 
 # 4) scp uygulaması
 (cd build/a/apksig && unzip -q $BT/lib/apksigner.jar 'com/android/apksig/*')

@@ -895,6 +895,7 @@ function buildMenu() {
   if (bridge) {
     items.splice(2, 0, APP_MENU[0], APP_MENU[1], APP_MENU[2]);
     items = items.filter(function (m) { return m[0].indexOf("Yeni sekmede") < 0; });
+    items.unshift(["🎮  Oyun motoru", function () { save(); location.href = "/motor.html"; }]);
     items.splice(items.length - 2, 0, ["🔑  İmza anahtarım", function () { native({ type: "keys" }); }]);
   }
   items.forEach(function (m) {

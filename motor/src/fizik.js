@@ -1,5 +1,6 @@
 // Karakter fiziği: iki küreden oluşan kapsül ile dışbükey şekillerin çarpışması.
 import * as THREE from 'three';
+import { yukseklik, AY } from './arazi.js';
 
 /** Saat yönü tersine sıralı dışbükey çokgene işaretli uzaklık (eksi = içeride). */
 function cokgen(P, x, y, c) {
@@ -19,20 +20,31 @@ const elips = (a, b, n = 28) => Array.from({ length: n }, (_, i) => [a * Math.co
 const dikdortgen = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]];
 
 /** Çarpışma şekli. merkez: nesnenin kendi uzayında kayma. */
-function sekil(o, g) {
-  const [x, y, z] = o.s.map(Math.abs), esit = Math.abs(x - z) < 1e-3;
+function sekil(o, g, olcek) {
+  const [x, y, z] = olcek.toArray().map(Math.abs), esit = Math.abs(x - z) < 1e-3;
   switch (o.tip) {
     case 'kure': case 'kaya':
       if (esit && Math.abs(x - y) < 1e-3) return { t: 'top', r: x / 2 };
       return { t: 'donel', P: elips((x + z) / 4, y / 2) };
+    case 'arazi': return { t: 'arazi', r: 0, x, y, z, h: Math.hypot(AY * x, AY * z, 60 * y) };
+    case 'kapsul': return { t: 'donel', P: [...Array.from({ length: 9 }, (_, i) => [Math.cos(i / 8 * Math.PI) * (x + z) / 4, y / 4 + Math.sin(i / 8 * Math.PI) * y / 4]), ...Array.from({ length: 9 }, (_, i) => [-Math.cos(i / 8 * Math.PI) * (x + z) / 4, -y / 4 - Math.sin(i / 8 * Math.PI) * y / 4])] };
     case 'silindir': case 'yay':
       return esit ? { t: 'donel', P: dikdortgen(x / 2, y / 2) } : { t: 'dikey', P: elips(x / 2, z / 2), h: y / 2 };
     case 'koni': { const r = (x + z) / 4; return { t: 'donel', P: [[-r, -y / 2], [r, -y / 2], [0, y / 2]] }; }
     case 'rampa': return { t: 'yatay', P: [[-z / 2, -y / 2], [z / 2, -y / 2], [-z / 2, y / 2]], h: x / 2 }; // (z, y) düzlemi, x boyunca
     case 'agac': return { t: 'donel', P: dikdortgen(.26 * Math.max(x, z), .85 * y), m: [0, .85 * y, 0] };
     case 'diken': return { t: 'kutu', P: dikdortgen(x / 2, y / 2), h: z / 2, m: [0, y / 2, 0] };
+    case 'cam': case 'palmiye': return { t: 'donel', P: dikdortgen(.24 * Math.max(x, z), 1.2 * y), m: [0, 1.2 * y, 0] };
+    case 'kaktus': return { t: 'donel', P: dikdortgen(.34 * Math.max(x, z), .95 * y), m: [0, .95 * y, 0] };
+    case 'mantar': return { t: 'donel', P: elips(.6 * Math.max(x, z), .55 * y), m: [0, .57 * y, 0] };
+    case 'varil': return { t: 'donel', P: dikdortgen(.43 * Math.max(x, z), .55 * y), m: [0, .55 * y, 0] };
+    case 'cit': return { t: 'kutu', P: dikdortgen(x, y / 2), h: .1 * z, m: [0, y / 2, 0] };
+    case 'ev': return { t: 'kutu', P: [[-1.7 * x, -1.6 * y], [1.7 * x, -1.6 * y], [1.7 * x, .9 * y], [0, 2.6 * y], [-1.7 * x, .9 * y]], h: 1.55 * z, m: [0, 1.6 * y, 0] };
+    case 'tabela': return { t: 'kutu', P: dikdortgen(.95 * x, y), h: .08 * z, m: [0, y, 0] };
+    case 'isin': return { t: 'kutu', P: dikdortgen(.7 * x, y), h: .12 * z, m: [0, y, 0] };
+    case 'karakter': { const k = o.kar?.boy || 1; return { t: 'top', r: .5 * k * Math.max(x, y, z), m: [0, .55 * k * y, 0] }; }
     case 'ayi': case 'dusman': return { t: 'top', r: .5 * Math.max(x, y, z), m: [0, .55 * y, 0] };
-    case 'bal': case 'kalp': return { t: 'top', r: .5 * Math.max(x, y, z) };
+    case 'bal': case 'kalp': case 'para': case 'yildiz': case 'anahtar': return { t: 'top', r: .5 * Math.max(x, y, z) };
     case 'kayit': return { t: 'donel', P: dikdortgen(.7 * x, .9 * y), m: [0, .9 * y, 0] };
     case 'bayrak': return { t: 'donel', P: dikdortgen(.8 * x, 1.5 * y), m: [0, 1.5 * y, 0] };
     case 'model': { const b = g.userData.boy || [1, 1, 1]; return { t: 'kutu', P: dikdortgen(b[0] * x / 2, b[1] * y / 2), h: b[2] * z / 2, m: [0, b[1] * y / 2, 0] }; }
@@ -45,24 +57,36 @@ export class Carpisan {
   constructor(o, g) {
     this.o = o; this.g = g;
     this.p = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.ters = new THREE.Quaternion();
-    this.ep = new THREE.Vector3(); this.eq = new THREE.Quaternion();
+    this.ep = new THREE.Vector3(); this.eq = new THREE.Quaternion(); this.olcek = new THREE.Vector3(); this.yeniO = new THREE.Vector3();
+    this.g.updateWorldMatrix(true, false); this.g.matrixWorld.decompose(this.p, this.q, this.olcek);
     this.yenile(); this.guncelle(); this.guncelle();
   }
   yenile() {
-    this.s = sekil(this.o, this.g);
-    const { P, r, h = 0, m = [0, 0, 0] } = this.s;
+    if (this.g.parent?.isScene) this.olcek.copy(this.g.scale);
+    this.s = sekil(this.o, this.g, this.olcek);
+    const { P = [[0, 0]], r, h = 0, m = [0, 0, 0] } = this.s;
     this.m = new THREE.Vector3(...m);
     this.yaricap = (r || Math.hypot(Math.max(...P.map(a => Math.hypot(...a))), h)) + this.m.length();
   }
   /** Düğümün yeni yerini alır; eskisini (platform taşıması için) saklar. */
   guncelle() {
     this.ep.copy(this.p); this.eq.copy(this.q);
-    this.p.copy(this.g.position); this.q.copy(this.g.quaternion); this.ters.copy(this.q).invert();
+    if (this.g.parent?.isScene) { this.p.copy(this.g.position); this.q.copy(this.g.quaternion); if (this.canli && this.olcek.distanceToSquared(this.g.scale) > 1e-6) this.yenile(); }
+    else { // iç içe nesne: dünya yeri
+      this.g.updateWorldMatrix(true, false); this.g.matrixWorld.decompose(this.p, this.q, this.yeniO);
+      if (this.olcek.distanceToSquared(this.yeniO) > 1e-6) { this.olcek.copy(this.yeniO); this.yenile(); }
+    }
+    this.ters.copy(this.q).invert();
   }
   /** w noktasının yüzeye uzaklığı; n'ye dünya normalini yazar. */
   uzaklik(w, n) {
     v.copy(w).sub(this.p).applyQuaternion(this.ters).sub(this.m);
     const s = this.s;
+    if (s.t === 'arazi') {
+      const q = yukseklik(this.o, v.x / s.x, v.z / s.z); if (!q) return 99;
+      const f = v.y - q.y * s.y; if (f < -3) return 99;
+      n.set(-q.dx * s.y / s.x, 1, -q.dz * s.y / s.z).normalize(); const d = f * n.y; n.applyQuaternion(this.q); return d;
+    }
     if (s.t === 'top') { const L = v.length() || 1e-6; n.copy(v).divideScalar(L).applyQuaternion(this.q); return L - s.r; }
     if (s.t === 'donel') {
       const r = Math.hypot(v.x, v.z); cokgen(s.P, r, v.y, c);
@@ -85,7 +109,7 @@ export const R = .4, UST = .95; // kapsül: yarıçap ve üst kürenin merkezi
 const w = new THREE.Vector3(), n = new THREE.Vector3(), gq = new THREE.Quaternion(), eskiTers = new THREE.Quaternion();
 
 export class Govde {
-  constructor(p) { this.p = new THREE.Vector3(...p); this.v = new THREE.Vector3(); this.yerde = false; this.zemin = null; this.inisHizi = 0; }
+  constructor(p, k = 1) { this.R = R * k; this.UST = UST * k; this.p = new THREE.Vector3(...p); this.v = new THREE.Vector3(); this.yerde = false; this.zemin = null; this.inisHizi = 0; }
 
   /** Üstünde durduğu platformla birlikte taşınır. */
   tasi() {
@@ -101,12 +125,12 @@ export class Govde {
     for (let tur = 0; tur < 4; tur++) {
       let degdi = false;
       for (const k of dunya) {
-        if (this.p.distanceToSquared(k.p) > (k.yaricap + 2) ** 2) continue;
-        for (const y of [R, UST]) {
-          const d = R - k.uzaklik(w.set(this.p.x, this.p.y + y, this.p.z), n);
+        if (this.p.distanceToSquared(k.p) > (k.yaricap + 2 * this.UST) ** 2) continue;
+        for (const y of [this.R, this.UST]) {
+          const d = this.R - k.uzaklik(w.set(this.p.x, this.p.y + y, this.p.z), n);
           if (d <= 1e-4) continue;
           degdi = true;
-          if (n.y > .6 && y === R) { // yürünebilir eğim: yukarı it, yana kaydırma
+          if (n.y > .6 && y === this.R) { // yürünebilir eğim: yukarı it, yana kaydırma
             this.p.y += d / n.y;
             if (this.v.y <= .01) { yerde = k; if (this.v.y < 0) { this.inisHizi = Math.max(this.inisHizi, -this.v.y); this.v.y = 0; } }
           } else {

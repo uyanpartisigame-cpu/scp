@@ -1,0 +1,39 @@
+<div id="app">
+  <header id="ust">
+    <button id="menuT" aria-label="Menü"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <input id="ad" aria-label="Oyunun adı" maxlength="40" autocomplete="off" spellcheck="false">
+    <span class="bos"></span>
+    <button id="geri" aria-label="Geri al"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="ileri" aria-label="Yinele"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button id="oynat"><svg viewBox="0 0 24 24"><path d="M5 2v20l17-10z"/></svg>Oynat</button>
+  </header>
+  <main id="gorunum">
+    <div id="araclar">
+      <button data-a="translate" class="on" aria-label="Taşı" title="Taşı"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg></button>
+      <button data-a="rotate" aria-label="Döndür" title="Döndür"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/></svg></button>
+      <button data-a="scale" aria-label="Ölçekle" title="Ölçekle"><svg class="i" viewBox="0 0 24 24"><path d="M3 13h8v8H3zM14 10l7-7M15 3h6v6"/></svg></button>
+      <button id="izgara" class="on" aria-label="Izgaraya yapış" title="Izgaraya yapış"><svg class="i" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+    </div>
+    <div id="secim">
+      <button id="odak" aria-label="Seçilene odaklan" title="Odaklan"><svg class="i" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button id="kopya" aria-label="Çoğalt" title="Çoğalt"><svg class="i" viewBox="0 0 24 24"><path d="M8 8h13v13H8zM16 8V3H3v13h5"/></svg></button>
+      <button id="sil" aria-label="Sil" title="Sil"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 11v6M14 11v6"/></svg></button>
+    </div>
+    <button id="ekle"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Ekle</button>
+  </main>
+  <aside id="panel">
+    <nav id="sekme"><button data-s="liste">Sahne</button><button data-s="ozellik" class="on">Özellikler</button><button data-s="ortam">Ortam</button><button id="kucult" aria-label="Paneli küçült"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></nav>
+    <div class="ic" id="ic"></div>
+  </aside>
+</div>
+<div class="pen" id="pen"><div class="kart" id="kart" role="dialog" aria-modal="true"></div></div>
+<section id="kod" aria-label="Script düzenleyici">
+  <header><b id="kodAd"></b><button id="kodIptal">Vazgeç</button><button id="kodTamam" style="background:var(--a);border-color:var(--a);color:#241900;font-weight:800">Kaydet</button></header>
+  <div id="ornekler"></div>
+  <div id="kodH" role="alert"></div>
+  <textarea id="kodY" aria-label="JavaScript kodu" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+  <details><summary>Kullanabileceğin komutlar</summary><pre id="yardim"></pre></details>
+</section>
+<section id="oyna"><button id="dur">Durdur</button><div id="konsol"></div></section>
+<div id="bildir" role="status"></div>
+<input type="file" id="dosya" hidden>

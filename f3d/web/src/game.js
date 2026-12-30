@@ -22,7 +22,7 @@ export class Game {
     this.fpsN = 0; this.fpsT = 0; this.slow = 0; this.fast = 0; this.buildUi(); setVol(this.set.vol, this.set.mus);
     this.quality = this.set.q || project.quality || 'auto'; this.applyQuality();
   }
-  applyQuality() { this.stage.scaleK = 1; const l = this.quality === 'auto' ? (this.autoLevel ||= 'medium') : this.quality; this.stage.setQuality(l); }
+  applyQuality() { this.stage.scaleK = 1; const l = this.quality === 'auto' ? (this.autoLevel ||= autoStart()) : this.quality; this.stage.setQuality(l); this.settle = (this.t || 0) + 1.5; }
 
   // ---------- arayüz
   buildUi() {
@@ -67,7 +67,7 @@ export class Game {
     this.world.step(); // sorgu ağacı hazırlansın
     if (!this.player) { const c = this.ents.find(x => x.o.comps.car); if (c) this.enterCar(c); }
     if (!this.player && !this.car) { st.camera.position.set(12, 10, 16); st.camera.lookAt(0, 0, 0); }
-    this.instance(); this.hudK = ''; this.hud(); this.compile(); this.camInit(); music(e.music); this.state = 'play'; this.last = 0;
+    this.compile(); this.instance(); st.r.compile(st.scene, st.camera); this.settle = 2; this.hudK = ''; this.hud(); this.camInit(); music(e.music); this.state = 'play'; this.last = 0;
     this.fire('start'); for (const x of [...this.ents]) this.call(x, 'onStart');
     if (this.project.scenes.length > 1) this.message(this.sc.name);
   }
@@ -95,7 +95,8 @@ export class Game {
     if (o.type === 'box' || o.type === 'rbox' || o.type === 'crate') { cd = C.cuboid(as[0] / 2, as[1] / 2, as[2] / 2); if (o.type === 'crate') cd.setTranslation(0, as[1] / 2, 0); }
     else if (o.type === 'sphere' && uni) cd = C.ball(as[0] / 2);
     else if (isRig(o.type)) { const h = o.type === 'slime' ? .8 : 1.5, w = o.type === 'slime' ? .5 : .36; cd = C.capsule(Math.max(.01, (h / 2 - w) * as[1]), w * as[0]).setTranslation(0, h / 2 * as[1], 0); }
-    else { const pts = [], idx = []; r.traverse(m => { if (!m.isMesh) return; let k = m; while (k && !k.userData.o) k = k.parent; if (k !== r) return; const b = pts.length / 3, a = m.geometry.attributes.position, M = new THREE.Matrix4().compose(p, q1.copy(q), v1.set(1, 1, 1)).invert().multiply(m.matrixWorld); for (let i = 0; i < a.count; i++) { v3.fromBufferAttribute(a, i).applyMatrix4(M); pts.push(v3.x, v3.y, v3.z); } if (m.geometry.index) for (const i of m.geometry.index.array) idx.push(i + b); else for (let i = 0; i < a.count; i++) idx.push(i + b); }); if (!pts.length || !idx.length) return; const f = new Float32Array(pts); cd = dyn ? C.convexHull(f) : C.trimesh(f, o.type === 'terrain' ? new Uint32Array(idx) : solidTris(f, idx), o.type === 'terrain' ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined); }
+    else if (!dyn && TRUNK[o.type]) { const [tr, th] = TRUNK[o.type]; cd = C.cylinder(th / 2 * as[1], tr * Math.max(as[0], as[2])).setTranslation(0, th / 2 * as[1], 0); }
+    else { const pts = [], idx = []; r.traverse(m => { if (!m.isMesh) return; let k = m; while (k && !k.userData.o) k = k.parent; if (k !== r) return; const b = pts.length / 3, a = m.geometry.attributes.position, M = new THREE.Matrix4().compose(p, q1.copy(q), v1.set(1, 1, 1)).invert().multiply(m.matrixWorld); for (let i = 0; i < a.count; i++) { v3.fromBufferAttribute(a, i).applyMatrix4(M); pts.push(v3.x, v3.y, v3.z); } if (m.geometry.index) for (const i of m.geometry.index.array) idx.push(i + b); else for (let i = 0; i < a.count; i++) idx.push(i + b); }); if (!pts.length || !idx.length) return; const f = new Float32Array(pts); cd = dyn || HULL.has(o.type) ? C.convexHull(f) : C.trimesh(f, o.type === 'terrain' ? new Uint32Array(idx) : solidTris(f, idx), o.type === 'terrain' ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined); }
     if (!cd) return; cd.setFriction(o.fric ?? .7).setRestitution(o.bouncy || 0); if (dyn) cd.setDensity(o.mass || 1);
     e.body = this.world.createRigidBody(bd); e.col = this.world.createCollider(cd, e.body); e.dyn = dyn; this.byCol.set(e.col.handle, e); e.prevM = r.matrixWorld.clone(); if (!e.shown) e.col.setEnabled(false);
   }
@@ -105,13 +106,13 @@ export class Game {
   ray(p, d, len, not) { const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), len, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, not?.col || undefined, undefined, c => this.byCol.get(c.handle) !== this.player); return h && { t: h.timeOfImpact, n: h.normal, e: this.byCol.get(h.collider.handle) }; }
   putBlob(e, p, s) { const b = e.blob; if (!b) return; const h = this.ray(v1.set(p.x, p.y + .4, p.z), { x: 0, y: -1, z: 0 }, 14, e); b.visible = !!h && e.shown; if (h) { b.position.set(p.x, p.y + .43 - h.t, p.z); b.quaternion.setFromUnitVectors(UP, v2.set(h.n.x, Math.abs(h.n.y), h.n.z)); b.scale.setScalar(s * clamp(1.1 - h.t * .05, .4, 1)); } }
 
-  // aynı görünen durağan nesneleri tek çizimde birleştir
+  // durağan nesneler toplu çizilir; hareket eden, kuralı ya da kodu olan nesneler ayrı kalır
   instance() {
-    this.insts = []; const G = new Map(), code = this.sc.objects.map(o => o.script || '').join('\n');
-    for (const e of this.ents) { const o = e.o; if (!isProp(o.type) || e.moving || e.dyn || o.hidden || o.script || o.rules.length || Object.keys(o.comps).length || o.parent && this.sc.objects.find(x => x.id === o.parent && (Object.keys(x.comps).length || x.phys === 'dynamic')) || code.includes(o.name)) continue; const m = e.r.children[0]; if (!m?.isMesh || m.material.transparent) continue; const k = m.geometry.uuid + m.material.uuid + (Math.round(e.r.position.x / 45) + ',' + Math.round(e.r.position.z / 45)); (G.get(k) || G.set(k, []).get(k)).push(m); }
-    for (const L of G.values()) { if (L.length < 2) continue; const im = new THREE.InstancedMesh(L[0].geometry, L[0].material, L.length); im.castShadow = L[0].castShadow; im.receiveShadow = true; L.forEach((m, i) => { m.updateWorldMatrix(true, false); im.setMatrixAt(i, m.matrixWorld); m.visible = false; }); im.computeBoundingSphere(); im.userData.src = L; this.stage.scene.add(im); this.insts.push(im); }
+    const code = this.sc.objects.map(o => o.script || '').join('\n'), busy = new Set(this.sc.objects.filter(o => Object.keys(o.comps).length || o.phys === 'dynamic').map(o => o.id));
+    this.stage.batchAll((o, r) => { const e = r.userData.e; return e && e.alive && !e.moving && !e.dyn && !o.hidden && !o.script && !o.rules.length && !busy.has(o.id) && !(o.parent && busy.has(o.parent)) && !code.includes(o.name); });
+    for (const e of this.ents) { e.still = !e.moving && !e.dyn && !e.vc && !e.snd && e !== this.player && !Object.keys(e.comps).length && !e.o.rules.length && !e.o.script && !e.r.userData.rigRoot; if (e.still && !this.sc.objects.some(k => k.parent === e.id)) { e.r.updateMatrixWorld(true); e.r.traverse(m => { m.matrixAutoUpdate = false; }); } }
   }
-  uninstance() { this.insts?.forEach(i => { i.userData.src.forEach(m => m.visible = true); i.removeFromParent(); i.dispose(); }); this.insts = []; }
+  uninstance() { this.stage.unbatch(); }
 
   // ---------- oyuncu
   makePlayer(e, c) {
@@ -184,7 +185,7 @@ export class Game {
 
   // ---------- düşman
   enemyStep(e, dt) {
-    const c = e.comps.enemy, r = e.r, P = this.player, tgt = this.car ? this.car.r.position : P?.pos; if (e.o.parent) return; const s = r.scale.y; let sp = 0; e.t += dt;
+    const c = e.comps.enemy, r = e.r, P = this.player, tgt = this.car ? this.car.r.position : P?.pos; if (e.o.parent) return; if (r.position.distanceToSquared(this.focusPt()) > 2500) { if (e.blob) e.blob.visible = false; return; } const s = r.scale.y; let sp = 0; e.t += dt;
     const d = tgt ? v1.copy(tgt).sub(r.position) : null, hd = d ? Math.hypot(d.x, d.z) : 1e9, see = d && hd < c.range && Math.abs(d.y) < (c.fly ? 12 : 4) && !P?.dying;
     if (see) { if (!e.saw) { e.saw = true; e.hop = 1; } e.dir = angDamp(e.dir, Math.atan2(d.x, d.z), 5, dt); sp = hd > .5 * s ? 1 : 0; }
     else { e.saw = false; const hx = e.home.x - r.position.x, hz = e.home.z - r.position.z; if (Math.hypot(hx, hz) > c.roam) { e.dir = angDamp(e.dir, Math.atan2(hx, hz), 4, dt); sp = .6; } else if ((e.wait -= dt) < 0) { if (e.wait < -1.6 - (e.t % 1)) { e.wait = .6 + (e.t * 7 % 1.2); e.dir += 1 + (e.t * 3 % 3); } sp = c.roam > 0 ? .5 : 0; } }
@@ -212,6 +213,7 @@ export class Game {
   addCoins(n, extra) { this.coins += n; if (extra) this.total && (this.total += n); this.score += n; sfx('coin'); this.fire('coins'); }
   compsTouch(e) {
     const P = this.player, c = e.comps, rel = c.collect || c.goal || c.hazard || c.bounce || c.check || c.door || c.npc || e.o.rules.length || e.fn?.onTouch || e.fn?.onUse; if (!rel || !e.shown || c.enemy) return; const at = this.car ? v3.copy(this.car.r.position).setY(this.car.r.position.y + .6) : P && !P.dying ? v3.copy(P.pos).setY(P.pos.y + P.off) : null; if (!at) return;
+    if (!e.rad2) { const b = e.box, m = Math.max(b.min.length(), b.max.length()); e.rad2 = m + 4 + Math.max(0, ...e.o.rules.filter(u => u.on === 'near').map(u => (+u.arg || 3))); } { const q = e.r.matrixWorld.elements, k = Math.max(Math.hypot(q[0], q[1], q[2]), Math.hypot(q[4], q[5], q[6]), Math.hypot(q[8], q[9], q[10]), 1) * e.rad2; if ((q[12] - at.x) ** 2 + (q[13] - at.y) ** 2 + (q[14] - at.z) ** 2 > k * k) { e.touch = false; for (const u of e.o.rules) if (u.on === 'near') u._n = false; return; } }
     const pad = this.car ? 1.2 * this.car.s : P.rad + (c.collect ? .4 : .09); let d; if (this.car || c.collect) d = this.dist(e, at); else { d = Math.min(this.dist(e, at), this.dist(e, v3.setY(P.pos.y + P.rad)), this.dist(e, v3.setY(P.pos.y + P.off * 2 - P.rad))); }
     const on = d < pad, first = on && !e.touch; e.touch = on;
     for (const u of e.o.rules) if (u.on === 'near') { const k = d < (u.arg || 3); if (k && !u._n) this.run(e, u); u._n = k; }
@@ -288,18 +290,18 @@ export class Game {
     if (this.state !== 'load') this.stage.render(this.state === 'pause' ? 0 : dt);
   }
   update(dt) {
-    const I = this.input, n = Math.max(1, Math.ceil(dt / (1 / 50))), h = dt / n, btn = []; this.useE = null; this.useD = 9;
+    const I = this.input, n = Math.max(1, Math.ceil(dt / (1 / 28))), h = dt / n, btn = []; this.useE = null; this.useD = 9;
     if (this.talk && (I.pressed.has('use') || I.pressed.has('jump') || I.pressed.has('attack'))) { this.nextTalk(); I.pressed.clear(); }
     this.pressedNow = new Set(I.pressed);
     for (let i = 0; i < n && this.world; i++) {
       this.t += h; for (const t of [...this.timers]) if (this.t >= t.at) { if (t.every) t.at += t.every; else this.timers.splice(this.timers.indexOf(t), 1); t.f(); }
       for (const w of [...this.tweens]) { w.t = Math.min(1, w.t + h / w.sec); const k = w.t * w.t * (3 - 2 * w.t); w.e.r[w.prop].set(...w.a.map((a, j) => a + (w.b[j] - a) * k)); if (w.t >= 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.done?.(); } }
-      for (const e of [...this.ents]) if (e.alive && e.shown) { if (e.moving && e.body) e.prevM.copy(e.r.matrixWorld); this.compsPre(e, h); if (e.fn?.onUpdate && this.state === 'play') this.call(e, 'onUpdate', h); if (e.vc) this.carStep(e, h); }
-      this.stage.root.updateMatrixWorld(true);
+      for (const e of [...this.ents]) if (!e.still && e.alive && e.shown) { if (e.moving && e.body) e.prevM.copy(e.r.matrixWorld); this.compsPre(e, h); if (e.fn?.onUpdate && this.state === 'play') this.call(e, 'onUpdate', h); if (e.vc) this.carStep(e, h); }
+      this.stage.root.updateMatrixWorld();
       for (const e of this.ents) if (e.moving && e.body && !e.dyn && e.shown) { e.r.matrixWorld.decompose(v1, q1, v2); e.body.setNextKinematicTranslation(v1); e.body.setNextKinematicRotation(q1); }
       this.world.timestep = h; this.world.step(); if (this.player) this.playerStep(h); /* zemin önce hareket eder, oyuncu sonra */ this.pressedNow = new Set();
       for (const e of this.ents) if (e.dyn && e.body) { const t = e.body.translation(), q = e.body.rotation(); e.r.position.set(t.x, t.y, t.z); e.r.quaternion.set(q.x, q.y, q.z, q.w); if (t.y < this.sc.env.killY - 20) this.destroy(e); } else if (e.vc) this.carSync(e, h);
-      if (this.state === 'play') for (const e of [...this.ents]) if (e.alive && e !== this.player && this.state === 'play') this.compsTouch(e);
+      if (this.state === 'play') for (const e of [...this.ents]) if (!e.still && e.alive && e !== this.player && this.state === 'play') this.compsTouch(e);
     }
     if (!this.world) return; for (const e of this.ents) { e.r.userData.mixer?.update(dt); if (e.anim) e.anim.tick(); } for (const p of this.parts) p.update(dt); this.bur?.update(dt);
     if (I.tap && this.ents.some(e => e.fn?.onTap)) { const c = this.stage.r.domElement.getBoundingClientRect(); RC.setFromCamera(new THREE.Vector2((I.tap.x - c.left) / c.width * 2 - 1, 1 - (I.tap.y - c.top) / c.height * 2), this.stage.camera); const h = RC.intersectObject(this.stage.root, true)[0]; let o = h?.object; while (o && !o.userData.e) o = o.parent; if (o) this.call(o.userData.e, 'onTap'); }
@@ -308,14 +310,19 @@ export class Game {
     if (act && I.pressed.has('use')) { if (act === 'exit') this.exitCar(); else if (act.vc) this.enterCar(act); else if (act.comps.npc) this.startTalk(act); if (act.r) { this.fireOn(act, 'use'); this.call(act, 'onUse'); } }
     this.camStep(dt); this.hud();
   }
-  // otomatik kalite: önce çözünürlük, sonra seviye düşer; bolca pay varsa yükselir
+  // otomatik kalite: düşükten başlar. Takılırsa önce çözünürlük, sonra seviye düşer; telefon rahatsa yükselir ve sonucu hatırlar
   measure(raw) {
-    if (raw > .5) return; this.fpsT += raw; this.fpsN++; if (this.fpsT < 1) return; const f = this.fpsN / this.fpsT; this.fpsNow = f; this.fpsT = this.fpsN = 0; this.el.fps.textContent = this.set.fps ? `${Math.round(f)} FPS · ${QUALITY[this.stage.level].label}` : ''; if (this.quality !== 'auto' || this.state !== 'play' || this.t < 2) return;
-    const st = this.stage, i = LEVELS.indexOf(this.autoLevel); if (f < 42) { this.fast = 0; if (++this.slow >= 2) { this.slow = 0; this.noUp = true; if (st.scaleK > .75) { st.scaleK -= .15; st.resize(); } else if (i > 0) { this.autoLevel = LEVELS[i - 1]; this.applyQuality(); this.refreshVisuals(); } } } else { this.slow = 0; if (f > 57 && !this.noUp && i < 3 && ++this.fast >= 6) { this.fast = 0; this.autoLevel = LEVELS[i + 1]; this.applyQuality(); this.refreshVisuals(); } }
+    if (raw > .5) return; this.fpsT += raw; this.fpsN++; if (this.fpsT < 1) return; const f = this.fpsN / this.fpsT; this.fpsNow = f; this.fpsT = this.fpsN = 0; this.el.fps.textContent = this.set.fps ? `${Math.round(f)} FPS · ${QUALITY[this.stage.level].label}` : ''; if (this.quality !== 'auto' || this.state !== 'play' || this.t < this.settle) return;
+    const st = this.stage, i = LEVELS.indexOf(this.autoLevel), go = k => { this.autoLevel = LEVELS[k]; try { localStorage.setItem('f3d:auto', this.autoLevel); } catch { } this.applyQuality(); this.refreshVisuals(); };
+    if (f < 46) { this.fast = 0; if (++this.slow >= (f < 28 ? 1 : 2)) { this.slow = 0; this.noUp = true; if (i > 0 && (f < 30 || st.scaleK < .75)) go(i - 1); else if (st.scaleK > .6) { st.scaleK -= f < 30 ? .25 : .15; st.resize(); } } }
+    else { this.slow = 0; if (f > 56 && !this.noUp && i < 3 && ++this.fast >= 5) { this.fast = 0; go(i + 1); } }
   }
   hide() { if (this.state === 'play') this.pause(); suspend(); this.ents.forEach(e => e.snd?.pause()); } resume() { resume(); this.ents.forEach(e => e.snd?.play().catch(() => { })); }
   dispose() { this.dead = true; clearTimeout(this.tt); this.freeWorld(); this.bur?.dispose(); this.input.dispose(); removeEventListener('keydown', this.escH); this.stage.grassAt = null; this.ui.innerHTML = ''; }
 }
+// doğa nesnelerinde ucuz çarpışma: gövde silindiri ya da dış kabuk
+const TRUNK = { tree: [.27, 3.6], pine: [.3, 4.4], palm: [.18, 3.5], lamp: [.12, 2.9], cactus: [.3, 1.9] }, HULL = new Set(['rock', 'cliff', 'barrel']);
+export function autoStart() { try { const l = localStorage.getItem('f3d:auto'); if (LEVELS.includes(l)) return l; } catch { } return 'low'; }
 // sıfır alanlı üçgenler fizik motorunu çökertir (küre kutupları gibi)
 function solidTris(p, idx) {
   const out = [], a = new V3(), b = new V3(), c = new V3(); for (let i = 0; i < idx.length; i += 3) { a.fromArray(p, idx[i] * 3); b.fromArray(p, idx[i + 1] * 3).sub(a); c.fromArray(p, idx[i + 2] * 3).sub(a); if (b.cross(c).lengthSq() > 1e-12) out.push(idx[i], idx[i + 1], idx[i + 2]); }
@@ -336,7 +343,7 @@ class Clips {
 class Burst {
   constructor(scene) { this.N = 240; this.i = 0; this.m = new THREE.InstancedMesh(new THREE.SphereGeometry(.09, 7, 5), new THREE.MeshBasicMaterial(), this.N); this.m.frustumCulled = false; this.m.count = this.N; this.p = Array.from({ length: this.N }, () => ({ l: 0, p: new V3(), v: new V3(), s: 1 })); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.N; i++) { this.m.setMatrixAt(i, z); this.m.setColorAt(i, WHITE); } scene.add(this.m); }
   emit(p, c, n, s) { const C = new THREE.Color(c); for (let k = 0; k < n; k++) { const q = this.p[this.i], a = Math.random() * 6.28, v = (1.5 + Math.random() * 3) * s; q.l = q.L = .35 + Math.random() * .35; q.p.copy(p); q.v.set(Math.cos(a) * v, (1 + Math.random() * 4) * s, Math.sin(a) * v); q.s = .6 + Math.random(); this.m.setColorAt(this.i, C); this.i = (this.i + 1) % this.N; } this.m.instanceColor.needsUpdate = true; }
-  update(dt) { let any = false; for (let i = 0; i < this.N; i++) { const q = this.p[i]; if (q.l <= 0) continue; any = true; q.l -= dt; q.v.y -= 9 * dt; q.p.addScaledVector(q.v, dt); const s = Math.max(0, q.l / q.L) * q.s; this.m.setMatrixAt(i, m1.makeScale(s, s, s).setPosition(q.p)); } if (any) this.m.instanceMatrix.needsUpdate = true; }
+  update(dt) { let any = false; for (let i = 0; i < this.N; i++) { const q = this.p[i]; if (q.l <= 0) continue; any = true; q.l -= dt; q.v.y -= 9 * dt; q.p.addScaledVector(q.v, dt); const s = Math.max(0, q.l / q.L) * q.s; this.m.setMatrixAt(i, m1.makeScale(s, s, s).setPosition(q.p)); } this.m.visible = any; if (any) this.m.instanceMatrix.needsUpdate = true; }
   dispose() { this.m.removeFromParent(); this.m.geometry.dispose(); this.m.dispose(); }
 }
 const WHITE = new THREE.Color('#fff'); let DOT;

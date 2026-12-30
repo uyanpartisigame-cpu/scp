@@ -15,6 +15,7 @@ Test: `test/run.sh proje.json oyun.apk` telefondaki dışa aktarma yolunu masaü
 | `web/src/game.js` | Oyun döngüsü: fizik (Rapier), oyuncu, düşman, araba, kurallar, kod |
 | `web/src/schema.js` | Nesne türleri, davranışlar, kurallar. Editör panelleri buradan üretilir |
 | `web/src/editor.js` | Editör arayüzü |
+| `web/src/world.js` | Dünya üretici: tema ve ayarlardan oynanabilir sahne kurar |
 | `web/src/templates.js` | Hazır başlangıç oyunları |
 | `android/core` | Editör ve oyunların ortak WebView kabuğu |
 | `android/app` | Proje deposu, dosya seçme, APK yapma |

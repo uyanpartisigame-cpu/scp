@@ -1,0 +1,8 @@
+#!/bin/sh
+# Dosyayı başka uygulamayla paylaşır.
+. "${0%/*}/lib.sh"
+KULLANIM='paylas DOSYA'
+dosya_var "$1"
+istek paylas "$1" "${1##*/}"
+yaz_mesaj
+exit "$KOD"

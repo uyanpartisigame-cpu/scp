@@ -1,0 +1,9 @@
+#!/bin/sh
+# Ubuntu 24.04'ü indirip kurar (yaklaşık 30 MB indirme, root gerekmez).
+. "${0%/*}/lib.sh"
+[ ! -f "$SCP_ROOT/.scp/hazir" ] || { echo 'Ubuntu zaten kurulu. Girmek için: linux'; exit 0; }
+istek linux-kur ''
+yaz_mesaj
+[ "$KOD" = 0 ] || exit 1
+rm -rf "$R"
+exec "$SCP_BIN/linux"

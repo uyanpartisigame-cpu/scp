@@ -1,0 +1,24 @@
+#!/bin/sh
+cat <<'Y'
+Terminal scp komutları
+
+  yaz DOSYA                 Kodu yapıştırıp dosya olarak kaydet
+  calistir DOSYA            Kodu çalıştır (HTML ekranda açılır)
+
+  yap apk DOSYA "Ad"        Android uygulaması üret
+  yap exe DOSYA "Ad"        Windows programı üret
+  yap linux DOSYA "Ad"      Linux programı üret (linux-arm: ARM64)
+
+  kur UYGULAMA.apk          APK'yı bu telefona kur
+  kaydet DOSYA              İndirilenler klasörüne kopyala
+  paylas DOSYA              WhatsApp, Drive… ile gönder
+  anahtar                   APK imza anahtarı (yedekle / yukle)
+
+  linux-kur                 Ubuntu kur: apt, python, gcc, git…
+  linux                     Ubuntu'ya gir   ·   linux-sil: kaldır
+
+Örnek:
+  yaz oyun.html
+  yap apk oyun.html "Oyunum"
+  kur Oyunum.apk
+Y

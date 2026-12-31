@@ -1,0 +1,29 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#0d1117;color:#e6edf3;font:14px system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+button{background:none;border:0;color:inherit;font:inherit;padding:0;min-width:44px;height:40px}
+button:active{background:#30363d}
+#tabs{display:flex;background:#161b22;border-bottom:1px solid #30363d;flex:none}
+#list{display:flex;flex:1;overflow-x:auto}
+#list::-webkit-scrollbar,#keys::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;flex:none;color:#8b949e;border-bottom:2px solid transparent}
+.tab.on{color:#e6edf3;border-color:#3fb950}
+.tab span{padding:10px 0 10px 14px;max-width:130px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab button{min-width:36px;height:38px;color:#8b949e}
+#add,#menu{font-size:20px;flex:none}
+#terms{flex:1;min-height:0;position:relative;touch-action:none}
+.term{position:absolute;left:6px;right:0;top:4px;bottom:2px;visibility:hidden}
+.term.on{visibility:visible}
+.term .xterm{pointer-events:none}
+#acts{display:flex;flex:none;padding:6px 3px 4px;background:#161b22;border-top:1px solid #30363d}
+#acts button{flex:1;margin:0 3px;background:#21262d;border-radius:8px}
+#acts #paste{flex:1.6;background:#238636;color:#fff;font-weight:600}
+#acts button:active{opacity:.7}
+#keys{display:flex;flex:none;background:#161b22;overflow-x:auto}
+#keys button{flex:1 0 auto;min-width:40px;font:13px monospace;padding:0 8px}
+#keys button.on{background:#1f6feb;color:#fff}
+#sel{position:fixed;top:0;left:0;right:0;bottom:0;background:#0d1117;display:flex;flex-direction:column;z-index:20}
+#sel[hidden]{display:none}
+.bar{display:flex;align-items:center;background:#161b22;border-bottom:1px solid #30363d;padding:0 0 0 12px;font-size:13px}
+.bar b{flex:1}.bar button{padding:0 8px;height:48px}
+#seltext{flex:1;overflow:auto;margin:0;padding:10px;font:13px/1.4 monospace;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text}

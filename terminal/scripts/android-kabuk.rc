@@ -1,0 +1,10 @@
+# Android kabuğunun (mksh) başlangıç ayarı
+set -o emacs -o utf8-mode 2>/dev/null
+_yol() { case "$PWD" in "$HOME"|"$HOME"/*) print -rn -- "~${PWD#"$HOME"}";; *) print -rn -- "$PWD";; esac; }
+PS1=$'\001\r\001\e[1;32m\001terminal\001\e[0m\001:\001\e[1;34m\001$(_yol)\001\e[0m\001$ '
+alias ls='ls --color=auto' ll='ls -la --color=auto'
+if [ -z "$SCP_SELAM" ]; then
+  export SCP_SELAM=1
+  echo "Terminal scp   ·   komut listesi: yardim"
+  [ -f "$SCP_ROOT/.scp/hazir" ] || echo "Tam Linux (apt, python, gcc) için: linux-kur"
+fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Ubuntu'yu ve içine kurulan paketleri siler. Ev klasöründeki dosyalar kalır.
+. "${0%/*}/lib.sh"
+printf "Ubuntu ve kurduğun paketler silinecek (dosyaların kalır). Emin misin? [e/H] "
+read -r c
+case "$c" in e|E) istek linux-sil ''; yaz_mesaj; exit "$KOD";; *) echo 'Vazgeçildi.';; esac

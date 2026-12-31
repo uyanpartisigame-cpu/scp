@@ -1,0 +1,8 @@
+#!/bin/sh
+# APK'yı telefona kurar.
+. "${0%/*}/lib.sh"
+KULLANIM='kur UYGULAMA.apk'
+dosya_var "$1"
+istek kur "$1" "${1##*/}"
+yaz_mesaj
+exit "$KOD"

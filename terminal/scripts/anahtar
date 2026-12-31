@@ -1,0 +1,18 @@
+#!/bin/sh
+# APK imza anahtarını gösterir, parolalı yedekler ya da geri yükler.
+. "${0%/*}/lib.sh"
+parola() {
+  printf '%s: ' "$1" >&2; stty -echo 2>/dev/null; read -r PW; stty echo 2>/dev/null; echo >&2
+}
+case "$1" in
+  '') istek anahtar '';;
+  yedekle)
+    parola 'Yedek parolası (en az 8 karakter)'; p=$PW; parola 'Parola (tekrar)'
+    [ "$p" = "$PW" ] || hata 'Parolalar aynı değil'
+    istek anahtar-yedekle '' "$PW"
+    if [ "$KOD" = 0 ]; then cat "$R/out" >scp-anahtar.scpkey || exit 1; echo 'Dosya: scp-anahtar.scpkey  (telefona almak için: kaydet scp-anahtar.scpkey)'; fi;;
+  yukle) KULLANIM='anahtar yukle DOSYA.scpkey'; dosya_var "$2"; parola 'Yedeğin parolası'; istek anahtar-yukle "$2" "$PW";;
+  *) hata 'Kullanım: anahtar | anahtar yedekle | anahtar yukle DOSYA';;
+esac
+yaz_mesaj
+exit "$KOD"

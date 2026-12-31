@@ -1,0 +1,5 @@
+#!/bin/sh
+# Android'in grup numaralarına ad ver ("cannot find name for group ID" uyarısı çıkmasın)
+for g in $(id -G); do grep -q "^[^:]*:[^:]*:$g:" /etc/group || echo "aid_$g:x:$g:" >>/etc/group; done
+echo "Ubuntu hazır. Komut listesi: yardim   ·   Paket kurmak: apt update && apt install ADI"
+exec /bin/bash -l

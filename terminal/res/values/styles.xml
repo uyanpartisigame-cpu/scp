@@ -1,0 +1,12 @@
+<resources>
+    <style name="TermTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0D1117</item>
+        <item name="android:colorAccent">#3FB950</item>
+        <item name="android:statusBarColor">#161B22</item>
+        <item name="android:navigationBarColor">#161B22</item>
+    </style>
+    <style name="ViewTheme" parent="android:Theme.Material">
+        <item name="android:colorPrimary">#161B22</item>
+        <item name="android:statusBarColor">#161B22</item>
+    </style>
+</resources>

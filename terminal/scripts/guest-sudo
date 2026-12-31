@@ -1,0 +1,14 @@
+#!/bin/sh
+# Burada zaten root yetkisiyle çalışıyorsun; "sudo" ile yapıştırılan komutlar da çalışsın diye.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -u|-g|-h|-p) shift 2 2>/dev/null || shift $#;;
+    --) shift; break;;
+    -i|-s) shift; [ $# -gt 0 ] || exec /bin/bash;;
+    -*) shift;;
+    *=*) export "$1"; shift;;
+    *) break;;
+  esac
+done
+[ $# -gt 0 ] || { echo 'Kullanım: sudo KOMUT'; exit 1; }
+exec "$@"

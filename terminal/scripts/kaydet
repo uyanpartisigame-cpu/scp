@@ -1,0 +1,8 @@
+#!/bin/sh
+# Dosyayı telefonun İndirilenler klasörüne kopyalar.
+. "${0%/*}/lib.sh"
+KULLANIM='kaydet DOSYA'
+dosya_var "$1"
+istek kaydet "$1" "${1##*/}"
+yaz_mesaj
+exit "$KOD"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Dosyayı düzenleme penceresinde açar (kod yapıştırmak için).
+. "${0%/*}/lib.sh"
+[ -n "$1" ] || hata 'Kullanım: yaz DOSYA'
+[ ! -d "$1" ] || hata "$1 bir klasör"
+f=; [ -f "$1" ] && f=$1
+istek yaz "$f" "${1##*/}"
+if [ "$KOD" = 0 ]; then cat "$R/out" >"$1" || exit 1; fi
+yaz_mesaj
+exit "$KOD"

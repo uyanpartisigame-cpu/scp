@@ -1,0 +1,43 @@
+#!/bin/sh
+# Koddan APK, EXE ya da Linux programı üretir.
+. "${0%/*}/lib.sh"
+KULLANIM='yap apk|exe|linux|linux-arm DOSYA ["Uygulama adı"]'
+h=$1 f=$2 ad=$3
+case "$h" in apk|exe|linux|linux-arm) ;; *) hata "Kullanım: $KULLANIM";; esac
+dosya_var "$f"
+n=${f##*/}
+
+# Ubuntu'da C, C++ ve Go için gerçek derleyici varsa internetsiz çalışan gerçek program üret.
+if [ -n "$SCP_LINUX" ] && [ "$h" != apk ]; then
+  c= paket=
+  case "$h" in
+    exe) u=x86_64-w64-mingw32 paket=g++-mingw-w64-x86-64 goos=windows goarch=amd64 o=${ad:-${n%.*}}.exe s=-static;;
+    linux) u=x86_64-linux-gnu paket=g++-x86-64-linux-gnu goos=linux goarch=amd64 o=${ad:-${n%.*}}-linux-x64 s=-static;;
+    linux-arm) u=aarch64-linux-gnu paket=g++-aarch64-linux-gnu goos=linux goarch=arm64 o=${ad:-${n%.*}}-linux-arm64 s=-static;;
+  esac
+  o=$(printf %s "$o" | tr ' /' '__')
+  case "$n" in
+    *.c) c=$u-gcc;;
+    *.cpp|*.cc|*.cxx) c=$u-g++;;
+    *.go) c=go paket=golang-go;;
+  esac
+  if [ -n "$c" ]; then
+    if command -v "$c" >/dev/null 2>&1; then
+      if [ "$c" = go ]; then CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -ldflags "-s -w" -o "$o" "$f"
+      else "$c" -O2 -s $s -o "$o" "$f" -lm; fi || exit 1
+      echo "✅ $o  ($(($(wc -c <"$o")/1024)) KB, gerçek derleme)"
+      echo "İndirilenler'e almak için:  kaydet $o"
+      exit 0
+    fi
+    echo "İpucu: internetsiz çalışan gerçek program için önce:  apt update && apt install $paket" >&2
+  fi
+fi
+
+istek yap "$f" "$h" "$n" "$ad"
+if [ "$KOD" = 0 ]; then
+  o=$(cat "$R/fname")
+  cat "$R/out" >"./$o" || exit 1
+  [ "$h" = apk ] || chmod +x "./$o" 2>/dev/null
+fi
+yaz_mesaj
+exit "$KOD"

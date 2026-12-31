@@ -1,0 +1,5 @@
+#!/bin/sh
+# Android kabuğunda apt yok; Ubuntu kuruluysa oradakini kullan.
+if [ -f "$SCP_ROOT/.scp/hazir" ]; then exec "$SCP_BIN/linux" "${0##*/}" "$@"; fi
+echo "${0##*/} için önce Ubuntu'yu kur:  linux-kur" >&2
+exit 127

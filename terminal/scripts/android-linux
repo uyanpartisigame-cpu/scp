@@ -1,0 +1,18 @@
+#!/bin/sh
+# Ubuntu'ya girer; "linux KOMUT" tek komut çalıştırır.
+r=$SCP_ROOT
+[ -f "$r/.scp/hazir" ] || { echo 'Ubuntu kurulu değil. Kurmak için: linux-kur'; exit 1; }
+unset LD_PRELOAD LD_LIBRARY_PATH
+export PROOT_TMP_DIR=$TMPDIR PROOT_LOADER=$SCP_LIB/libproot-loader.so
+[ -f "$SCP_LIB/libproot-loader32.so" ] && export PROOT_LOADER_32=$SCP_LIB/libproot-loader32.so
+set -- /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash LANG=C.UTF-8 TERM="$TERM" COLORTERM="$COLORTERM" TMPDIR=/tmp \
+  PATH=/opt/scp/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SCP_LINUX=1 SCP_IPC=/opt/scp/ipc \
+  DEBIAN_FRONTEND=noninteractive "${@:-/opt/scp/bin/giris}"
+# Android'in okutmadığı /proc dosyaları
+b=
+for f in loadavg stat uptime version vmstat; do cat "/proc/$f" >/dev/null 2>&1 || b="$b -b $r/.scp/proc/$f:/proc/$f"; done
+[ -r /sdcard/ ] && ls /sdcard/ >/dev/null 2>&1 && b="$b -b /sdcard"
+k=/root; case "$PWD" in "$HOME"/*) k=/root${PWD#"$HOME"};; esac
+exec "$SCP_LIB/libproot.so" --kill-on-exit --link2symlink --sysvipc -L -0 -r "$r" -w "$k" \
+  -b /dev -b /dev/urandom:/dev/random -b /proc -b /proc/self/fd:/dev/fd -b /sys -b "$r/tmp:/dev/shm" \
+  -b "$HOME:/root" -b "$SCP_GBIN:/opt/scp/bin" -b "$SCP_IPC:/opt/scp/ipc" $b "$@"

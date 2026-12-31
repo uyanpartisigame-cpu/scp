@@ -1,0 +1,10 @@
+#!/bin/sh
+# Kodu çalıştırır: HTML/JS/Markdown ekranda açılır, diğer diller çevrimiçi derleyicide çalışır.
+. "${0%/*}/lib.sh"
+KULLANIM='calistir DOSYA   (girdi için: echo 5 | calistir dosya.py)'
+dosya_var "$1"
+g=
+[ -t 0 ] || g=$(cat; echo x)
+istek calistir "$1" "${1##*/}" "${g%x}"
+yaz_mesaj
+exit "$KOD"

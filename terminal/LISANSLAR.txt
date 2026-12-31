@@ -1,0 +1,11 @@
+Terminal scp şu açık kaynak yazılımları içerir:
+
+- xterm.js, @xterm/addon-fit — MIT — https://github.com/xtermjs/xterm.js
+- marked — MIT — https://github.com/markedjs/marked
+- apksig (Android Open Source Project) — Apache-2.0
+- PRoot (Termux sürümü, ayrı program olarak: libproot.so) — GPL-2.0-or-later
+  Kaynak: https://github.com/termux/proot commit 38186ea7fbdd3b2dafdac8c60d441b4933694109
+- talloc 2.4.2 (PRoot içinde) — LGPL-3.0-or-later — https://talloc.samba.org
+  İkisinin derleme betiği: terminal/native/build.sh (kaynakta değişiklik yapılmadı)
+
+Ubuntu, kullanıcı isterse Canonical'ın resmî sunucusundan (cdimage.ubuntu.com) indirilir; APK'nın içinde değildir.

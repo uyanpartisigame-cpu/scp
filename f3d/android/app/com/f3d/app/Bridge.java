@@ -29,11 +29,12 @@ import java.util.concurrent.Executors;
 
 /** Editör sayfasının telefonla konuştuğu yer. */
 public final class Bridge {
-    private static final int PICK = 1, IMPORT = 2;
+    private static final int PICK = 1, IMPORT = 2, KEEP = 3;
     private final MainActivity a;
     final Store store;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private String cb, pid, kind;
+    private volatile String opened;
 
     Bridge(MainActivity a) { this.a = a; store = new Store(new File(a.getFilesDir(), "projects")); }
 
@@ -59,7 +60,7 @@ public final class Bridge {
         for (File d : l) try {
             File n = new File(d, "name.txt"), t = new File(d, "thumb.jpg"), p = new File(d, "project.json");
             String name = n.exists() ? new String(Files.readAllBytes(n.toPath()), "UTF-8") : new JSONObject(new String(Files.readAllBytes(p.toPath()), "UTF-8")).optString("name", "Oyun");
-            out.put(new JSONObject().put("id", d.getName()).put("name", name).put("time", p.lastModified())
+            out.put(new JSONObject().put("id", d.getName()).put("name", name).put("time", p.lastModified()).put("web", new File(d, "web").isDirectory())
                     .put("thumb", t.exists() ? "data:image/jpeg;base64," + Base64.encodeToString(Files.readAllBytes(t.toPath()), Base64.NO_WRAP) : ""));
         } catch (Exception ignored) { }
         return out.toString();
@@ -98,22 +99,83 @@ public final class Bridge {
         if (id == null) return;
         cb = null;
         if (u == null) { reply(id, "false", "Dosya seçilmedi"); return; }
+        if (req == KEEP) {
+            run(id, () -> {
+                try (InputStream in = new java.io.FileInputStream(shared(project)); java.io.OutputStream o = a.getContentResolver().openOutputStream(u)) {
+                    if (o == null) throw new IOException("Kaydedilemedi");
+                    byte[] b = new byte[65536];
+                    int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                }
+                return "";
+            });
+            return;
+        }
         run(id, () -> {
             try (InputStream in = a.getContentResolver().openInputStream(u)) {
                 if (in == null) throw new IOException("Dosya açılamadı");
                 if (req == IMPORT) {
-                    String n = "p" + Long.toString(System.currentTimeMillis(), 36);
-                    store.unzip(in, n);
-                    File p = new File(store.dir(n), "project.json");
-                    try {
-                        JSONObject j = new JSONObject(new String(Files.readAllBytes(p.toPath()), "UTF-8"));
-                        if (j.getJSONArray("scenes").length() == 0) throw new IOException("boş");
-                        save(n, j.optString("name", "Oyun"), j.put("id", n).toString());
-                    } catch (Exception e) { remove(n); throw new IOException("Yedek bozuk"); }
-                    return n;
+                    return importFrom(in, name(u));
                 }
                 return new JSONObject().put("name", add(project, k, name(u), in)).toString();
             }
+        });
+    }
+
+    private String importFrom(InputStream in, String file) throws IOException {
+        String n = "p" + Long.toString(System.currentTimeMillis(), 36), kind = store.open(in, n);
+        try {
+            if (kind.equals("web")) { // adı dosya adından gelir; proje kaydı yalnızca listede görünmesi içindir
+                String nm = file.replaceAll("(?i)\\.zip$", "").trim();
+                save(n, nm.isEmpty() ? "Web oyunu" : nm, new JSONObject().put("id", n).put("name", nm).put("web", true).toString());
+                return n;
+            }
+            JSONObject j = new JSONObject(new String(Files.readAllBytes(new File(store.dir(n), "project.json").toPath()), "UTF-8"));
+            if (j.getJSONArray("scenes").length() == 0) throw new IOException("boş");
+            save(n, j.optString("name", "Oyun"), j.put("id", n).toString());
+            return n;
+        } catch (Exception e) { remove(n); throw new IOException("Yedek bozuk"); }
+    }
+
+    /** Dosya yöneticisinden "F3D ile aç" denen ZIP. Sayfa hazır olunca opened() ile alır. */
+    void view(Uri u) {
+        bg.execute(() -> {
+            JSONObject r = new JSONObject();
+            try {
+                try (InputStream in = a.getContentResolver().openInputStream(u)) {
+                    if (in == null) throw new IOException("Dosya açılamadı");
+                    r.put("id", importFrom(in, name(u)));
+                } catch (Exception | OutOfMemoryError e) { r.put("error", e.getMessage() == null ? "Dosya açılamadı" : e.getMessage()); }
+            } catch (org.json.JSONException ignored) { }
+            opened = r.toString();
+            a.runOnUiThread(() -> { if (a.shell != null) a.shell.js("window.__f3dOpened&&__f3dOpened()"); });
+        });
+    }
+
+    @JavascriptInterface public String opened() { String s = opened; opened = null; return s == null ? "null" : s; }
+
+    @JavascriptInterface public void playWeb(String id) {
+        a.runOnUiThread(() -> a.startActivity(new Intent(a, WebGameActivity.class).putExtra("id", id)));
+    }
+
+    /** Hazır dosyayı telefonda seçilen klasöre kaydeder. */
+    @JavascriptInterface public void keep(String id, String f) {
+        cb = id;
+        pid = f;
+        a.runOnUiThread(() -> {
+            try { a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, f), KEEP); }
+            catch (Exception e) { reply(id, "false", "Klasör seçici açılamadı"); }
+        });
+    }
+
+    @JavascriptInterface public void exportPc(String id, String project) {
+        run(id, () -> {
+            String name = new JSONObject(load(project)).optString("name", "Oyun"), js, css;
+            try (InputStream t = a.getAssets().open("template.apk")) { js = Store.entry(t, "assets/app/player.js"); }
+            try (InputStream t = a.getAssets().open("template.apk")) { css = Store.entry(t, "assets/app/style.css"); }
+            File f = out(name + " PC", ".zip");
+            store.pcZip(project, name, js, css, f);
+            return new JSONObject().put("file", f.getName()).put("size", f.length()).toString();
         });
     }
 

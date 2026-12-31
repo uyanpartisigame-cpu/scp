@@ -21,3 +21,6 @@ button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer;bo
 .opts label{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:38px}.opts input[type=range]{width:55%;accent-color:#ffb02e}.opts select{background:#2a3448;border:0;border-radius:9px;padding:7px 10px}.opts input[type=checkbox]{width:22px;height:22px;accent-color:#ffb02e}
 .card .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.card .row button{flex:1;min-height:44px;border-radius:12px;background:#2e394f;font-weight:700;padding:0 12px;white-space:nowrap}.card .row .pri{background:#ffb02e;color:#241700}
 .err{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#7c1f2b;padding:8px 14px;border-radius:10px;pointer-events:auto;font-size:13px;max-width:60%}
+
+.lefty .stick:not(.on){left:auto;right:max(34px,calc(env(safe-area-inset-right) + 20px))}.lefty .pads{right:auto;left:max(20px,env(safe-area-inset-left));transform:scaleX(-1)}.lefty .pad svg{transform:scaleX(-1)}.lefty .pad.down svg{transform:scale(-1)}
+.pc .stick,.pc .pads{display:none}

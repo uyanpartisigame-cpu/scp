@@ -17,11 +17,13 @@ export const QUALITY = {
   high: { label: 'Yüksek', px: 1.5, lod: 1.35, std: 1, shadow: 2048, far: 420, grass: 16000, gr: 38, lights: 5, parts: 1, env: 1, bloom: 1 },
   ultra: { label: 'En yüksek', px: 3, lod: 2, std: 1, shadow: 4096, far: 900, grass: 45000, gr: 55, lights: 8, parts: 1.5, env: 1, bloom: 1, ao: 1 },
 };
+// kendiliğinden parlayan ve çevresini aydınlatan eşyalar
+export const LAMPS = { lamp: 2.6, streetlight: 3.3, torch: 1.6, campfire: .8, jacko: .5, lighthouse: 5.4 }, GLOW = { lamp: .5, streetlight: .3, torch: .5, campfire: .5, jacko: .35, crystal: .3, crystaltree: .25, alientree: .2, lighthouse: .1 };
 export const LEVELS = Object.keys(QUALITY);
 const D = Math.PI / 180;
 
 // ---------- arazi verisi
-export const PAINTS = [['Çim', '#7fb85c'], ['Koyu çim', '#55934a'], ['Toprak', '#9a7048'], ['Kum', '#ecd596'], ['Kaya', '#8f8a84'], ['Kar', '#f4f8ff'], ['Taş yol', '#c3b59c'], ['Lav', '#ff5a1f']];
+export const PAINTS = [['Çim', '#7fb85c'], ['Koyu çim', '#55934a'], ['Toprak', '#9a7048'], ['Kum', '#ecd596'], ['Kaya', '#8f8a84'], ['Kar', '#f4f8ff'], ['Taş yol', '#c3b59c'], ['Lav', '#ff5a1f'], ['Pembe çim', '#f5abd0'], ['Mor çim', '#9a84de'], ['Buz', '#bfe6f5'], ['Asfalt', '#565b66'], ['Ay tozu', '#b9bac4'], ['Sarı ot', '#d8bd58']];
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s); };
 const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export function newTerrain(size = 100, n = 97, fn) {
@@ -87,7 +89,7 @@ export class Stage {
       }` })); this.sky.frustumCulled = false; this.sky.renderOrder = -10; this.scene.add(this.sky);
     this.waterU = { t: T, col: { value: new THREE.Color() }, hor: this.skyU.bot, top: this.skyU.top, sunC: this.skyU.sunC, sunD: this.skyU.sunD, fogR: { value: new THREE.Vector2(50, 200) } };
     this.waterMat = new THREE.ShaderMaterial({
-      transparent: true, uniforms: this.waterU,
+      transparent: true, side: THREE.DoubleSide, uniforms: this.waterU,
       vertexShader: 'varying vec3 w;varying float vd;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;vec4 v=viewMatrix*p;vd=-v.z;gl_Position=projectionMatrix*v;}',
       fragmentShader: `varying vec3 w;varying float vd;uniform vec3 col,hor,top,sunC,sunD;uniform float t;uniform vec2 fogR;
       void main(){vec2 p=w.xz;vec2 g=vec2(cos(p.x*.9+t*1.1+sin(p.y*.6))+.6*cos(p.x*2.3-p.y*1.7+t*1.9),cos(p.y*1.1-t*.9+sin(p.x*.7))+.6*cos(p.y*2.1+p.x*1.5-t*1.6));
@@ -133,14 +135,20 @@ export class Stage {
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.skyU.sunD.value, 100);
     this.clouds.children.forEach(c => { c.position.x += dt * c.userData.v; if (c.position.x > cam.position.x + 260) c.position.x -= 520; });
     if (this.grassU) this.grassU.cam.value.copy(this.grassAt || cam.position);
-    this.updateLamps();
+    this.updateLamps(); this.underwater();
     if (this.q.shadow && (this.fr = (this.fr || 0) + 1) % (this.shEvery || 1) === 0) this.r.shadowMap.needsUpdate = true; // editörde gölge seyrek yenilenir
     if (this.q.bloom) { if (!this.comp) this.makePost(); this.comp.render(dt); } else this.r.render(this.scene, cam);
+  }
+  // kamera suya girince sis ve renkler su altına döner
+  underwater() {
+    const e = this.env, u = !!(e?.water && this.sea.parent && this.camera.position.y < e.waterY - .02 && (!e.under || this.playing)); if (u === !!this.under) return; this.under = u; const f = this.scene.fog; if (!f) return;
+    if (u) { this.dry = [f.color.clone(), f.near, f.far]; const c = new THREE.Color(e.waterColor).multiplyScalar(e.under ? .62 : .5); f.color.copy(c); f.near = 1; f.far = e.under ? 62 : 42; this.dry.push(this.sun.color.clone(), this.hemi.color.clone()); const w = new THREE.Color(e.waterColor).lerp(new THREE.Color('#ffffff'), .45); this.sun.color.multiply(w); this.hemi.color.lerp(w, .8); this.scene.background = c; this.sky.visible = false; this.clouds.visible = false; }
+    else { f.color.copy(this.dry[0]); f.near = this.dry[1]; f.far = this.dry[2]; this.sun.color.copy(this.dry[3]); this.hemi.color.copy(this.dry[4]); this.scene.background = null; this.sky.visible = this.clouds.visible = true; }
   }
   updateLamps() {
     if (!this.lightPool.length) return; const p = new THREE.Vector3();
     const L = this.lamps.filter(l => l.parent && l.userData.o && isShown(l)).map(l => ({ l, d: l.getWorldPosition(p).distanceToSquared(this.focus) })).sort((a, b) => a.d - b.d);
-    this.lightPool.forEach((q, i) => { const e = L[i]; if (!e) { q.intensity = 0; return; } const o = e.l.userData.o; e.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); q.distance = o.dist || 9; q.intensity = (o.power ?? .8) * 14; if (o.type === 'lamp') q.position.y += 2.6 * e.l.scale.y; });
+    this.lightPool.forEach((q, i) => { const e = L[i]; if (!e) { q.intensity = 0; return; } const o = e.l.userData.o; e.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); q.distance = o.dist || 9; q.intensity = (o.power ?? .8) * 14; if (LAMPS[o.type]) q.position.y += LAMPS[o.type] * e.l.scale.y; });
   }
 
   // ---------- malzeme
@@ -168,14 +176,14 @@ export class Stage {
 
   // ---------- ortam
   applyEnv(e) {
-    this.env = e; const [, top, bot, sunC, pow] = SKIES[e.sky] || SKIES.day, U = this.skyU, q = this.q;
-    U.top.value.set(top); U.bot.value.set(bot); U.sunC.value.set(sunC); U.stars.value = e.sky === 'night' ? 1 : e.sky === 'space' ? 1.6 : 0;
+    this.env = e; this.under = false; this.scene.background = null; this.sky.visible = this.clouds.visible = true; const [, top, bot, sunC, pow] = SKIES[e.sky] || SKIES.day, U = this.skyU, q = this.q;
+    U.top.value.set(top); U.bot.value.set(bot); U.sunC.value.set(sunC); U.stars.value = e.sky === 'night' ? 1 : ['space', 'galaxy'].includes(e.sky) ? 1.6 : ['aurora', 'spooky'].includes(e.sky) ? .7 : 0;
     const el = Math.max(4, e.time) * D, az = e.angle * D; U.sunD.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     this.sun.color.set(sunC); this.sun.intensity = 2.7 * pow * e.sun; this.hemi.color.set(bot).lerp(new THREE.Color('#ffffff'), .45); this.hemi.groundColor.set(bot).multiplyScalar(.55).lerp(new THREE.Color('#8a7a60'), .4);
     this.hemi.intensity = (q.env ? 1.15 : 1.75) * e.amb * (.45 + pow * .55);
     const far = q.far * (1.35 - e.fog * .95), near = far * (.55 - e.fog * .5); this.scene.fog = new THREE.Fog(bot, near, far); this.camera.far = Math.max(q.far, 300) * 1.3; this.camera.updateProjectionMatrix(); this.waterU.fogR.value.set(near, far);
-    this.sea.visible = e.water; this.sea.position.y = e.waterY; this.waterU.col.value.set(e.waterColor);
-    this.clouds.clear(); if (e.clouds && !['space'].includes(e.sky)) { const R = rng(5), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(bot).lerp(new THREE.Color('#fff'), e.sky === 'night' ? .08 : .75), fog: false, transparent: true, opacity: .88 }), g = propGeometry('cloud'); for (let i = 0; i < 16; i++) { const c = new THREE.Mesh(g, m); const s = 7 + R() * 12; c.scale.set(s, s * .55, s * .7); c.position.set((R() - .5) * 520, 62 + R() * 45, (R() - .5) * 520); c.userData.v = .6 + R(); this.clouds.add(c); } }
+    this.sea.visible = e.water && (!e.under || !!this.playing); this.sea.position.y = e.waterY; this.waterU.col.value.set(e.waterColor);
+    this.clouds.clear(); if (e.clouds && !['space', 'galaxy'].includes(e.sky)) { const R = rng(5), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(bot).lerp(new THREE.Color('#fff'), e.sky === 'night' ? .08 : .75), fog: false, transparent: true, opacity: .88 }), g = propGeometry('cloud'); for (let i = 0; i < 16; i++) { const c = new THREE.Mesh(g, m); const s = 7 + R() * 12; c.scale.set(s, s * .55, s * .7); c.position.set((R() - .5) * 520, 62 + R() * 45, (R() - .5) * 520); c.userData.v = .6 + R(); this.clouds.add(c); } }
     this.scene.environment?.dispose?.(); this.scene.environment = null;
     if (q.env) { const p = new THREE.PMREMGenerator(this.r), s = new THREE.Scene(), k = this.sky.clone(); k.material = this.sky.material.clone(); k.material.uniforms = { ...U, sunC: { value: new THREE.Color(0) } }; k.material.toneMapped = false; k.position.set(0, 0, 0); k.scale.setScalar(10); s.add(k); this.scene.environment = p.fromScene(s, .03, .1, 100).texture; this.scene.environmentIntensity = .4 * e.amb * (.4 + pow * .6); k.material.dispose(); p.dispose(); }
   }
@@ -229,8 +237,8 @@ export class Stage {
     const r = new THREE.Group(); r.userData.o = o; r.name = o.name; this.setTRS(r, o); const cast = m => { m.castShadow = !!this.q.shadow && !o.noShadow; m.receiveShadow = true; return m; };
     if (o.type === 'terrain') { const t = r.userData.t = unpackTerrain(o.terrain), m = new THREE.Mesh(terrainGeometry(t), this.terrainMat()); m.userData.own = true; m.receiveShadow = true; m.castShadow = !!this.q.shadow; r.add(m); this.killGrass(); if (this.env.grass !== false) this.makeGrass(t, r); }
     else if (o.type === 'pond') { this.waterU.col.value.set(this.env.water ? this.env.waterColor : o.color); const m = new THREE.Mesh(POND, this.waterMat); r.add(m); }
-    else if (isProp(o.type)) { r.add(cast(new THREE.Mesh(propGeometry(o.type, o.color), this.mat(o.type === 'lamp' && !o.emis ? { ...o, emis: .5 } : o)))); if (o.type === 'lamp') this.lamps.push(r); }
-    else if (isRig(o.type)) { const g = makeRig(o.type, o.color, this.mat(o)); g.traverse(m => m.isMesh && cast(m)); r.add(g); r.userData.rigRoot = g; }
+    else if (isProp(o.type)) { r.add(cast(new THREE.Mesh(propGeometry(o.type, o.color), this.mat(GLOW[o.type] && !o.emis ? { ...o, emis: GLOW[o.type] } : o)))); if (LAMPS[o.type]) this.lamps.push(r); }
+    else if (isRig(o.type)) { const g = makeRig(o.type, o.color, this.mat(o), o.look); g.traverse(m => m.isMesh && cast(m)); r.add(g); r.userData.rigRoot = g; }
     else if (o.type === 'light') this.lamps.push(r);
     else if (o.type === 'glb') r.userData.ready = this.glb(o.file).then(g => {
       const c = skClone(g.scene); c.traverse(m => { if (m.isMesh) { cast(m); m.frustumCulled = !m.isSkinnedMesh; if (o.color || o.tex) { m.material = m.material.clone(); if (o.color) m.material.color?.set(o.color); if (o.tex) m.material.map = this.texture(o.tex); } } }); r.add(c); r.userData.rigRoot = c;

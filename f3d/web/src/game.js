@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Input } from './input.js';
 import { sfx, music, stopMusic, setVol, suspend, resume } from './audio.js';
-import { animateRig, propGeometry, isProp, isRig, CRITTERS } from './models.js';
-import { QUALITY, LEVELS } from './stage.js';
+import { animateRig, propGeometry, solidParts, isProp, isRig, CRITTERS, CARS } from './models.js';
+import { QUALITY, LEVELS, GLOW } from './stage.js';
 import { makeObject } from './schema.js';
 import { icon } from './icons.js';
 
@@ -29,9 +29,10 @@ export class Game {
     const u = this.ui; u.innerHTML = `<div class="g-in"></div><div class="hud"><div class="hp"></div><div class="cnt"></div></div><div class="g-top"><span class="fps"></span><button class="ib" data-a="pause" aria-label="Duraklat">${icon('pause')}</button></div><div class="bosses"></div><div class="toast" role="status"></div><div class="talk" hidden></div><div class="flash"></div><div class="over" hidden></div><div class="err" hidden></div>`;
     const $ = s => u.querySelector(s); this.el = { hp: $('.hp'), cnt: $('.cnt'), toast: $('.toast'), talk: $('.talk'), over: $('.over'), flash: $('.flash'), err: $('.err'), fps: $('.fps') };
     $('[data-a=pause]').onclick = () => this.pause(); this.el.talk.onclick = () => this.nextTalk(); this.el.err.onclick = () => { this.el.err.hidden = true; };
-    this.input = new Input($('.g-in'), this.stage.r.domElement); this.input.sens = this.set.sens;
+    this.input = new Input($('.g-in'), this.stage.r.domElement); this.input.sens = this.set.sens; this.lefty();
     this.escH = e => { if (e.code === 'Escape') this.back(); }; addEventListener('keydown', this.escH);
   }
+  lefty() { const l = localStorage.getItem('f3d:lefty') === '1'; this.input.lefty = l; this.ui.classList.toggle('lefty', l); }
   back() { if (this.state === 'play') this.pause(); else if (this.state === 'pause') this.unpause(); }
   hud() {
     const p = this.player, h = `${this.coins}|${this.score}|${this.keys}|${p?.hp}|${this.total}`; if (h === this.hudK) return; this.hudK = h;
@@ -43,15 +44,16 @@ export class Game {
   panel(title, body, btns, cls = '') { const o = this.el.over; o.hidden = false; o.innerHTML = `<div class="card ${cls}"><h2>${esc(title)}</h2>${body}<div class="row">${btns.map((b, i) => `<button class="${i ? '' : 'pri'}" data-i="${i}">${b[0]}</button>`).join('')}</div></div>`; o.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { sfx('click'); btns[b.dataset.i][1](); }); }
   pause() {
     if (this.state !== 'play') return; this.state = 'pause'; stopMusic(); document.exitPointerLock?.(); const s = this.set, rng = (k, l) => `<label><span>${l}</span><input type="range" min="0" max="${k === 'sens' ? 2.5 : 1}" step=".05" value="${s[k]}" data-k="${k}"></label>`;
-    this.panel('Duraklatıldı', `<div class="opts"><label><span>Grafik</span><select data-k="q">${[['auto', 'Otomatik'], ...LEVELS.map(l => [l, QUALITY[l].label])].map(([v, l]) => `<option value="${v}" ${v === this.quality ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${rng('sens', 'Kamera hızı')}${rng('vol', 'Ses')}${rng('mus', 'Müzik')}<label><span>FPS göster</span><input type="checkbox" data-k="fps" ${s.fps ? 'checked' : ''}></label></div>`,
+    this.panel('Duraklatıldı', `<div class="opts"><label><span>Grafik</span><select data-k="q">${[['auto', 'Otomatik'], ...LEVELS.map(l => [l, QUALITY[l].label])].map(([v, l]) => `<option value="${v}" ${v === this.quality ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${rng('sens', 'Kamera hızı')}${rng('vol', 'Ses')}${rng('mus', 'Müzik')}<label><span>Solak düzeni</span><input type="checkbox" data-lefty ${localStorage.getItem('f3d:lefty') === '1' ? 'checked' : ''}></label><label><span>FPS göster</span><input type="checkbox" data-k="fps" ${s.fps ? 'checked' : ''}></label></div>`,
       [['Devam et', () => this.unpause()], ['Baştan başla', () => this.start(this.sceneI)], ...(this.opts.onExit ? [[this.opts.embedded ? 'Editöre dön' : 'Çıkış', () => this.opts.onExit()]] : [])]);
+    this.el.over.querySelector('[data-lefty]').onchange = e => { localStorage.setItem('f3d:lefty', e.target.checked ? '1' : '0'); this.lefty(); };
     this.el.over.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { const k = i.dataset.k; s[k] = i.type === 'checkbox' ? i.checked : i.type === 'range' ? +i.value : i.value; if (k === 'q') { this.quality = s.q; this.qDirty = true; } this.input.sens = s.sens; setVol(s.vol, s.mus); try { localStorage.setItem(this.key + ':set', JSON.stringify(s)); } catch { } });
   }
   unpause() { this.el.over.hidden = true; if (this.qDirty) { this.qDirty = false; this.applyQuality(); this.refreshVisuals(); } this.state = 'play'; music(this.sc.env.music); }
   // kalite değişince görseller yeniden kurulur, oyun durumu korunur
   refreshVisuals() {
     const st = this.stage; st.applyEnv(this.sc.env); this.uninstance(); const std = st.q;
-    st.root.traverse(m => { if (!m.isMesh || !m.userData.spec) return; const s = m.userData.spec; if (s.type === 'terrain') m.material = st.terrainMat(); else { m.material = st.mat(s.type === 'lamp' && !s.emis ? { ...s, emis: .5 } : s); if (isProp(s.type)) m.geometry = propGeometry(s.type, s.color); } m.castShadow = !!std.shadow && !s.noShadow; });
+    st.root.traverse(m => { if (!m.isMesh || !m.userData.spec) return; const s = m.userData.spec; if (s.type === 'terrain') m.material = st.terrainMat(); else { m.material = st.mat(GLOW[s.type] && !s.emis ? { ...s, emis: GLOW[s.type] } : s); if (isProp(s.type)) m.geometry = propGeometry(s.type, s.color); } m.castShadow = !!std.shadow && !s.noShadow; });
     st.killGrass(); const t = this.sc.objects.find(o => o.type === 'terrain'); if (t && this.sc.env.grass !== false) { const r = st.byId.get(t.id); r && st.makeGrass(r.userData.t, r); } this.instance();
   }
 
@@ -59,7 +61,7 @@ export class Game {
   async start(i = 0, keep = false) {
     const gen = this.gen = (this.gen || 0) + 1; this.state = 'load'; this.el.over.hidden = true; this.el.talk.hidden = true; this.el.err.hidden = true; this.talk = null; this.sceneI = i; if (!keep) { this.score = 0; } this.coins = 0; this.keys = 0;
     this.freeWorld(); await initPhysics(); if (gen !== this.gen || this.dead) return;
-    this.sc = structuredClone(this.project.scenes[i]); const st = this.stage; await st.loadScene(this.sc, this.project.id); if (gen !== this.gen || this.dead) return;
+    this.sc = structuredClone(this.project.scenes[i]); const st = this.stage; st.playing = true; await st.loadScene(this.sc, this.project.id); if (gen !== this.gen || this.dead) return;
     st.root.traverse(m => { if (m.isMesh) { let r = m; while (r && !r.userData.o) r = r.parent; if (r && r.userData.o.type !== 'glb' && r.userData.o.type !== 'pond') m.userData.spec = r.userData.o; } });
     const e = this.sc.env; this.world = new RAPIER.World({ x: 0, y: -e.gravity, z: 0 }); this.ents = []; this.byCol = new Map(); this.timers = []; this.tweens = []; this.parts = []; this.t = 0; this.player = null; this.car = null; this.shake = 0; this.blobs = [];
     this.total = this.sc.objects.filter(o => !o.hidden && o.comps.collect?.what === 'coin').reduce((a, o) => a + o.comps.collect.amount, 0);
@@ -67,7 +69,7 @@ export class Game {
     this.world.step(); // sorgu ağacı hazırlansın
     if (!this.player) { const c = this.ents.find(x => x.o.comps.car); if (c) this.enterCar(c); }
     if (!this.player && !this.car) { st.camera.position.set(12, 10, 16); st.camera.lookAt(0, 0, 0); }
-    this.compile(); this.instance(); st.r.compile(st.scene, st.camera); this.settle = 2; this.hudK = ''; this.hud(); this.camInit(); music(e.music); this.state = 'play'; this.last = 0;
+    this.compile(); this.instance(); this.bur ||= new Burst(st.scene); this.rip ||= new Ripples(st.scene); st.r.compile(st.scene, st.camera); this.settle = 2; this.hudK = ''; this.hud(); this.camInit(); music(e.music); this.state = 'play'; this.last = 0;
     this.fire('start'); for (const x of [...this.ents]) this.call(x, 'onStart');
     if (this.project.scenes.length > 1) this.message(this.sc.name);
   }
@@ -80,8 +82,8 @@ export class Game {
     if (c.player && !this.player) { this.makePlayer(e, c.player); return e; }
     if (c.car) { this.makeCar(e, c.car); return e; }
     if (c.enemy) { e.hp = c.enemy.hp; e.dir = r.rotation.y; e.wait = 0; e.vy = 0; this.addBlob(e); }
-    if (c.breakable) e.hp = c.breakable.hp;
-    e.moving = !!(c.move || c.spin || c.bob || c.enemy || o.script || o.rules.length || c.door); // hareket edebilenler kinematik
+    if (c.breakable) e.hp = c.breakable.hp; if (o.type === 'hero') e.box.set(new V3(-.45, 0, -.4), new V3(.45, 1.6, .4)); /* eldeki eşya çarpışmaya katılmaz */
+    e.moving = !!(c.move || c.roam || c.spin || c.bob || c.enemy || o.script || o.rules.length || c.door); // hareket edebilenler kinematik
     for (let p = o.parent; p;) { const q = this.sc.objects.find(x => x.id === p); if (!q) break; if (q.comps.move || q.comps.spin || q.comps.bob || q.script || q.rules.length || q.comps.enemy || q.comps.player) e.moving = true; p = q.parent; }
     if (!e.moving) for (const x of this.sc.objects) if (x.rules.some(u => u.do.some(a => a.to === o.id))) e.moving = true;
     if (o.phys !== 'none') this.makeBody(e); return e;
@@ -91,19 +93,22 @@ export class Game {
     const { o, r } = e, dyn = o.phys === 'dynamic'; if (dyn && o.parent) { this.stage.root.attach(r); } r.updateMatrixWorld(true);
     const p = new V3(), q = new THREE.Quaternion(), s = new V3(); r.matrixWorld.decompose(p, q, s);
     const bd = dyn ? RAPIER.RigidBodyDesc.dynamic().setLinearDamping(.05).setAngularDamping(.25) : e.moving ? RAPIER.RigidBodyDesc.kinematicPositionBased() : RAPIER.RigidBodyDesc.fixed(); bd.setTranslation(p.x, p.y, p.z).setRotation(q);
-    const as = [Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)], uni = Math.max(...as) - Math.min(...as) < .02; let cd = null, C = RAPIER.ColliderDesc;
-    if (o.type === 'box' || o.type === 'rbox' || o.type === 'crate') { cd = C.cuboid(as[0] / 2, as[1] / 2, as[2] / 2); if (o.type === 'crate') cd.setTranslation(0, as[1] / 2, 0); }
+    const as = [Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)], uni = Math.max(...as) - Math.min(...as) < .02; let cd = null, C = RAPIER.ColliderDesc; const isS = !dyn && TRUNK[o.type] || HULL.has(o.type);
+    if (o.type === 'box' || o.type === 'rbox' || o.type === 'crate' || o.type === 'questionbox') { cd = C.cuboid(as[0] / 2, as[1] / 2, as[2] / 2); if (o.type === 'crate' || o.type === 'questionbox') cd.setTranslation(0, as[1] / 2, 0); }
     else if (o.type === 'sphere' && uni) cd = C.ball(as[0] / 2);
     else if (isRig(o.type)) { const h = o.type === 'slime' ? .8 : 1.5, w = o.type === 'slime' ? .5 : .36; cd = C.capsule(Math.max(.01, (h / 2 - w) * as[1]), w * as[0]).setTranslation(0, h / 2 * as[1], 0); }
     else if (!dyn && TRUNK[o.type]) { const [tr, th] = TRUNK[o.type]; cd = C.cylinder(th / 2 * as[1], tr * Math.max(as[0], as[2])).setTranslation(0, th / 2 * as[1], 0); }
-    else { const pts = [], idx = []; r.traverse(m => { if (!m.isMesh) return; let k = m; while (k && !k.userData.o) k = k.parent; if (k !== r) return; const b = pts.length / 3, a = m.geometry.attributes.position, M = new THREE.Matrix4().compose(p, q1.copy(q), v1.set(1, 1, 1)).invert().multiply(m.matrixWorld); for (let i = 0; i < a.count; i++) { v3.fromBufferAttribute(a, i).applyMatrix4(M); pts.push(v3.x, v3.y, v3.z); } if (m.geometry.index) for (const i of m.geometry.index.array) idx.push(i + b); else for (let i = 0; i < a.count; i++) idx.push(i + b); }); if (!pts.length || !idx.length) return; const f = new Float32Array(pts); cd = dyn || HULL.has(o.type) ? C.convexHull(f) : C.trimesh(f, o.type === 'terrain' ? new Uint32Array(idx) : solidTris(f, idx), o.type === 'terrain' ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined); }
-    if (!cd) return; cd.setFriction(o.fric ?? .7).setRestitution(o.bouncy || 0); if (dyn) cd.setDensity(o.mass || 1);
-    e.body = this.world.createRigidBody(bd); e.col = this.world.createCollider(cd, e.body); e.dyn = dyn; this.byCol.set(e.col.handle, e); e.prevM = r.matrixWorld.clone(); if (!e.shown) e.col.setEnabled(false);
+    else if (o.type === 'cylinder' && Math.abs(as[0] - as[2]) < .02) cd = C.cylinder(as[1] / 2, as[0] / 2);
+    else if (isProp(o.type) && !isS) cd = compound(o.type, s, C);
+    else { const pts = [], idx = []; r.traverse(m => { if (!m.isMesh) return; const G = m.geometry; let k = m; while (k && !k.userData.o) k = k.parent; if (k !== r) return; const b = pts.length / 3, a = G.attributes.position, M = new THREE.Matrix4().compose(p, q1.copy(q), v1.set(1, 1, 1)).invert().multiply(m.matrixWorld); for (let i = 0; i < a.count; i++) { v3.fromBufferAttribute(a, i).applyMatrix4(M); pts.push(v3.x, v3.y, v3.z); } if (G.index) for (const i of G.index.array) idx.push(i + b); else for (let i = 0; i < a.count; i++) idx.push(i + b); }); if (!pts.length || !idx.length) return; let f = new Float32Array(pts), ix = idx; if (o.type === 'glb' && idx.length > 4500) [f, ix] = simplify(f, idx); cd = dyn || HULL.has(o.type) ? C.convexHull(f) : C.trimesh(f, o.type === 'terrain' ? new Uint32Array(ix) : solidTris(f, ix), o.type === 'terrain' ? RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES : undefined); }
+    const cds = [].concat(cd || []); if (!cds.length) return; e.body = this.world.createRigidBody(bd); e.dyn = dyn;
+    e.cols = cds.map(c => { c.setFriction(o.fric ?? .7).setRestitution(o.bouncy || 0); if (dyn) c.setDensity(o.mass || 1); const k = this.world.createCollider(c, e.body); this.byCol.set(k.handle, e); return k; }); e.col = e.cols[0]; e.prevM = r.matrixWorld.clone(); if (!e.shown) this.colOn(e, false);
   }
-  setShown(e, on) { e.shown = on; e.r.visible = on; e.col?.setEnabled(on); if (e.blob) e.blob.visible = on; e.r.traverse(m => { const k = m !== e.r && m.userData.e; if (k?.col) k.col.setEnabled(on && k.shown); }); }
-  destroy(e) { if (!e.alive || e === this.player) return; e.alive = false; this.setShown(e, false); e.snd?.pause(); if (e.body) { this.byCol.delete(e.col.handle); this.world.removeRigidBody(e.body); e.body = e.col = null; } this.ents = this.ents.filter(x => x !== e); if (e.comps.enemy && !this.ents.some(x => x.comps.enemy)) this.fire('enemies'); }
+  colOn(e, on) { if (e.cols) for (const c of e.cols) c.setEnabled(on); else e.col?.setEnabled(on); }
+  setShown(e, on) { e.shown = on; e.r.visible = on; this.colOn(e, on); if (e.blob) e.blob.visible = on; e.r.traverse(m => { const k = m !== e.r && m.userData.e; if (k?.col) this.colOn(k, on && k.shown); }); }
+  destroy(e) { if (!e.alive || e === this.player) return; e.alive = false; this.setShown(e, false); e.snd?.pause(); if (e.body) { for (const c of e.cols || [e.col]) this.byCol.delete(c.handle); this.world.removeRigidBody(e.body); e.body = e.col = e.cols = null; } this.ents = this.ents.filter(x => x !== e); if (e.comps.enemy && !this.ents.some(x => x.comps.enemy)) this.fire('enemies'); }
   addBlob(e) { BLOB ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.6, 'rgba(0,0,0,.3)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }); })(); e.blob = new THREE.Mesh(BLOBG, BLOB); e.blob.renderOrder = 1; this.stage.scene.add(e.blob); }
-  ray(p, d, len, not) { const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), len, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, not?.col || undefined, undefined, c => this.byCol.get(c.handle) !== this.player); return h && { t: h.timeOfImpact, n: h.normal, e: this.byCol.get(h.collider.handle) }; }
+  ray(p, d, len, not) { const h = this.world.castRayAndGetNormal(new RAPIER.Ray(p, d), len, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, not?.body || undefined, c => this.byCol.get(c.handle) !== this.player); return h && { t: h.timeOfImpact, n: h.normal, e: this.byCol.get(h.collider.handle) }; }
   putBlob(e, p, s) { const b = e.blob; if (!b) return; const h = this.ray(v1.set(p.x, p.y + .4, p.z), { x: 0, y: -1, z: 0 }, 14, e); b.visible = !!h && e.shown; if (h) { b.position.set(p.x, p.y + .43 - h.t, p.z); b.quaternion.setFromUnitVectors(UP, v2.set(h.n.x, Math.abs(h.n.y), h.n.z)); b.scale.setScalar(s * clamp(1.1 - h.t * .05, .4, 1)); } }
 
   // durağan nesneler toplu çizilir; hareket eden, kuralı ya da kodu olan nesneler ayrı kalır
@@ -133,29 +138,35 @@ export class Game {
     const e = this.player, I = this.input, c = e.c, env = this.sc.env, s = e.r.scale.y; if (!e || this.car) return; const pressed = this.pressedNow;
     e.inv = Math.max(0, e.inv - dt); e.atk = Math.max(0, e.atk - dt * 3.2); const free = !this.talk && !e.dying;
     let mx = 0, mz = 0; const mode = c.cam; if (free) { if (mode === 'side') { mx = I.x; mz = 0; } else if (mode === 'top') { mx = I.x; mz = -I.y; } else { const y = this.yaw, sx = Math.sin(y), cz = Math.cos(y); mx = -sx * I.y + cz * I.x; mz = -cz * I.y - sx * I.x; } }
-    const swim = env.water && e.pos.y + .75 * s < env.waterY; if (swim !== e.swim) { if (e.swim !== undefined) { sfx('splash'); this.burst(v1.set(e.pos.x, env.waterY, e.pos.z), '#dff4ff', 10); } e.swim = swim; if (swim) { e.vel.y *= .3; e.jumps = 0; } }
-    const sp = c.speed * (swim ? .6 : 1), acc = e.ground ? 14 : 6; e.vel.x = damp(e.vel.x, mx * sp, acc, dt); e.vel.z = damp(e.vel.z, mz * sp, acc, dt);
+    const swim = env.water && e.pos.y + .75 * s < env.waterY; if (swim !== e.swim) { if (e.swim !== undefined) { sfx('splash'); this.burst(v1.set(e.pos.x, env.waterY, e.pos.z), '#dff4ff', swim ? 18 : 10); for (let i = 0; i < 3; i++) this.after(i * .12, () => this.rip?.add(e.pos.x, env.waterY, e.pos.z, 1.5 + i * .5)); } e.swim = swim; if (swim) { e.vel.y *= .3; e.jumps = 0; } }
+    const surf = env.waterY - .85 * s, top = swim && e.pos.y > surf - .3, dn = swim && free && I.down.has('dive'); const sp = c.speed * (swim ? .7 : 1), acc = e.ground ? 14 : 6; e.vel.x = damp(e.vel.x, mx * sp, acc, dt); e.vel.z = damp(e.vel.z, mz * sp, acc, dt);
     e.coy = e.ground ? .12 : e.coy - dt; e.buf = pressed.has('jump') && free ? .13 : e.buf - dt; const jv = Math.sqrt(2 * env.gravity * Math.max(.01, c.jump * s));
-    if (e.buf > 0 && c.jump > 0) { if (swim) { e.vel.y = jv * .62; e.buf = 0; sfx('splash'); } else if (e.coy > 0) { e.vel.y = jv; e.buf = 0; e.coy = 0; e.jumps = 1; e.ground = false; e.boost = false; e.sq = -.2; sfx('jump'); } else if (c.dbl && e.jumps < 2) { e.vel.y = jv * .92; e.jumps = 2; e.buf = 0; e.boost = false; e.flip = 1; sfx('jump2'); this.burst(e.pos, '#ffffff', 5); } }
-    const g = swim ? env.gravity * .16 : e.vel.y > 0 && !I.down.has('jump') && !e.boost ? env.gravity * 1.9 : env.gravity * (e.vel.y < 0 ? 1.25 : 1); e.vel.y = Math.max(swim ? -2.2 : -32, e.vel.y - g * dt); if (swim && e.pos.y + .85 * s > env.waterY - .1 && e.vel.y < 0 && I.y === 0) e.vel.y = 0;
+    if (e.buf > 0 && c.jump > 0) { if (swim) { if (top) { e.vel.y = jv * .85; e.boost = true; } else e.vel.y = Math.max(e.vel.y, 3.4); e.buf = 0; sfx('splash'); } else if (e.coy > 0) { e.vel.y = jv; e.buf = 0; e.coy = 0; e.jumps = 1; e.ground = false; e.boost = false; e.sq = -.2; sfx('jump'); } else if (c.dbl && e.jumps < 2) { e.vel.y = jv * .92; e.jumps = 2; e.buf = 0; e.boost = false; e.flip = 1; sfx('jump2'); this.burst(e.pos, '#ffffff', 5); } }
+    if (swim && e.vel.y < 3.6) { e.boost = false; e.vel.y = damp(e.vel.y, dn ? -3.6 : free && I.down.has('jump') ? 3.4 : env.under ? -.35 : clamp((surf - e.pos.y) * 2.4, -1.6, 1.8), 5, dt); } // su kaldırır; Dal düğmesi batırır
+    else { const g = e.vel.y > 0 && !I.down.has('jump') && !e.boost ? env.gravity * 1.9 : env.gravity * (e.vel.y < 0 ? 1.25 : 1); e.vel.y = Math.max(-32, e.vel.y - g * dt); }
     if (pressed.has('attack') && free && c.attack && e.atk <= 0) { e.atk = 1; sfx('swing'); this.after(.08, () => this.strike()); }
     // hareketli zeminin taşıması
     const mv = v3.set((e.vel.x + e.push.x) * dt, e.vel.y * dt, (e.vel.z + e.push.z) * dt); e.push.multiplyScalar(Math.exp(-5 * dt));
     if (e.stand?.alive && e.stand.body) { const b = e.stand, d = new THREE.Matrix4().copy(b.prevM).invert().premultiply(b.r.matrixWorld); const n = e.pos.clone().applyMatrix4(d).sub(e.pos); if (n.lengthSq() < 9) { e.pos.add(n); e.body.setTranslation({ x: e.pos.x, y: e.pos.y + e.off, z: e.pos.z }, true); this.world.propagateModifiedBodyPositionsToColliders(); e.face += Math.atan2(d.elements[8], d.elements[0]); } }
     if (e.vel.y > 0) this.cc.disableSnapToGround(); else this.cc.enableSnapToGround(.35 * s);
-    this.cc.computeColliderMovement(e.col, mv, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); const o = this.cc.computedMovement(), was = e.ground; e.ground = this.cc.computedGrounded() && e.vel.y <= 0.01;
+    // yaslanılan duvar bilinir: 4 adımın 3'ünde hareket duvar boyunca kaydırılır, pahalı çözüm tekrarlanmaz (basamak ve kasa itme 4. adımda denenir)
+    const W = e.walls ||= []; e.wn = (e.wn || 0) + 1; const clip = W.length && e.wn % 4 && e.ground; if (clip) { for (const n of W) { const d = mv.x * n.x + mv.z * n.z; if (d < 0) { mv.x -= n.x * d; mv.z -= n.z * d; } } if (W.length > 1 && W.some(n => mv.x * n.x + mv.z * n.z < -1e-5)) mv.x = mv.z = 0; }
+    this.cc.computeColliderMovement(e.col, mv, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); if (!clip) W.length = 0; for (let i = 0, k = this.cc.numComputedCollisions(); i < k && W.length < 3; i++) { const c = this.cc.computedCollision(i), n = c?.normal1; if (!n || Math.abs(n.y) > .3 || this.byCol.get(c.collider?.handle)?.dyn) continue; const l = Math.hypot(n.x, n.z); if (!W.some(q => q.x * n.x + q.z * n.z > .97 * l)) W.push({ x: n.x / l, z: n.z / l }); }
+    const o = this.cc.computedMovement(), was = e.ground; e.ground = this.cc.computedGrounded() && e.vel.y <= 0.01;
     if (e.vel.y > 0 && o.y < mv.y * .4 && dt > .001) e.vel.y *= .2; e.pos.x += o.x; e.pos.y += o.y; e.pos.z += o.z; if (mode === 'side') e.pos.z = damp(e.pos.z, e.spawn.z, 8, dt);
     e.body.setTranslation({ x: e.pos.x, y: e.pos.y + e.off, z: e.pos.z }, true);
-    if (e.ground) { if (!was) { if (e.air > .25) { sfx('land'); e.sq = .25; if (e.air > .7) this.burst(e.pos, '#e8dcc4', 6); } e.jumps = 0; e.boost = false; } e.vel.y = -1.5; e.air = 0; const h = this.ray(v1.set(e.pos.x, e.pos.y + .3, e.pos.z), { x: 0, y: -1, z: 0 }, .9, e); e.stand = h?.e?.moving ? h.e : null; } else { e.air += dt; e.jumps = Math.max(e.jumps || 0, e.coy > 0 ? 0 : 1); if (e.air > .1) e.stand = null; }
+    if (e.ground) { if (!was) { if (e.air > .25) { sfx('land'); e.sq = .25; if (e.air > .7) this.burst(e.pos, '#e8dcc4', 6); } e.jumps = 0; e.boost = false; } if (!swim) e.vel.y = -1.5; e.air = 0; const h = this.ray(v1.set(e.pos.x, e.pos.y + .3, e.pos.z), { x: 0, y: -1, z: 0 }, .9, e); e.stand = h?.e?.moving ? h.e : null; } else { e.air += dt; e.jumps = Math.max(e.jumps || 0, e.coy > 0 ? 0 : 1); if (e.air > .1) e.stand = null; }
     const hs = Math.hypot(mx, mz); if (mode === 'first') e.face = this.yaw + Math.PI; else if (hs > .08) e.face = angDamp(e.face, Math.atan2(mx, mz), 14, dt);
     if (e.pos.y < env.killY && !e.dying) { this.shake = .2; e.hp = Math.max(e.hp, 1); this.die(); }
     // görünüm
     e.sq = damp(e.sq, 0, 10, dt); e.flip = Math.max(0, (e.flip || 0) - dt * 2.2); e.r.position.copy(e.pos); e.r.rotation.set(0, e.face, 0); const bs = e.homeS; e.r.scale.set(bs.x * (1 + e.sq * .5), bs.y * (1 - e.sq), bs.z * (1 + e.sq * .5));
-    const spd = clamp(Math.hypot(e.vel.x, e.vel.z) / c.speed, 0, 1); e.rt += dt * (spd > .06 ? Math.max(.5, spd) : 1); const stt = swim ? 'swim' : !e.ground && e.air > .08 ? e.vel.y > 0 ? 'jump' : 'fall' : spd > .06 ? 'run' : 'idle';
-    if (e.anim) e.anim.set(e.atk > 0 ? 'attack' : stt, spd); else if (e.r.userData.rigRoot) { const g = e.r.userData.rigRoot; animateRig(g, e.o.type, stt, e.rt, spd, e.atk); g.rotation.x = e.flip > 0 ? (1 - e.flip) * Math.PI * 2 : 0; g.position.y = e.flip > 0 ? Math.sin(e.flip * Math.PI) * .25 : 0; }
+    const spd = clamp(Math.hypot(e.vel.x, e.vel.z) / c.speed, 0, 1); e.rt += dt * (spd > .06 ? Math.max(.5, spd) : 1); const stt = swim ? spd > .1 || dn ? 'swim' : 'float' : !e.ground && e.air > .08 ? e.vel.y > 0 ? 'jump' : 'fall' : spd > .06 ? 'run' : 'idle';
+    if (e.anim) e.anim.set(e.atk > 0 ? 'attack' : stt, spd); else if (e.r.userData.rigRoot) { const g = e.r.userData.rigRoot; animateRig(g, e.o.type, stt, e.rt, spd, e.atk); e.tilt = damp(e.tilt || 0, stt === 'swim' ? clamp(1.32 - e.vel.y * .16, .7, 2.3) : swim ? .12 : 0, 6, dt); const f = e.flip > 0 && !swim; g.rotation.x = f ? (1 - e.flip) * Math.PI * 2 : e.tilt; g.rotation.y = 0; g.position.set(0, f ? Math.sin(e.flip * Math.PI) * .25 : .75 * (1 - Math.cos(e.tilt)) + (swim ? Math.sin(this.t * 2.1) * .05 : 0), f ? 0 : -.75 * Math.sin(e.tilt)); }
+    if (swim) { e.wet = (e.wet || 0) - dt; if (e.wet < 0) { if (top) { e.wet = spd > .1 ? .26 : 1; this.rip?.add(e.pos.x, env.waterY, e.pos.z, spd > .1 ? 1 : 1.4); if (spd > .3) this.burst(v1.set(e.pos.x - Math.sin(e.face) * .8 * s, env.waterY, e.pos.z - Math.cos(e.face) * .8 * s), '#eaf8ff', 3, .5); } else { e.wet = .45; this.bubble(e.pos.x + Math.sin(e.face) * .5, e.pos.y + 1 * s, e.pos.z + Math.cos(e.face) * .5); } } }
     e.r.visible = mode !== 'first' && !e.dying && !(e.inv > 0 && (this.t * 14 | 0) % 2); this.putBlob(e, e.pos, 1.15 * s); if (mode === 'first') e.blob.visible = false;
     if (spd > .8 && e.ground && (e.dust = (e.dust || 0) + dt) > .22) { e.dust = 0; this.burst(e.pos, '#e8dcc4', 1, .6); }
   }
+  bubble(x, y, z) { (this.bubs ||= new Burst(this.stage.scene, true)).emit(v1.set(x, y, z), '#e3f7ff', 3, .35); }
   strike() { const e = this.player; if (!e || this.state !== 'play') return; const f = v1.set(Math.sin(e.face), 0, Math.cos(e.face)), c = e.pos.clone().addScaledVector(f, .9 * e.homeS.y).setY(e.pos.y + .7 * e.homeS.y); let hit = false; for (const x of [...this.ents]) { if (x === e || !x.shown) continue; if (!(x.comps.enemy || x.comps.breakable || x.dyn || x.o.rules.some(r => r.on === 'hit') || x.fn?.onHit)) continue; if (this.dist(x, c) > .95 * e.homeS.y) continue; hit = true; if (x.dyn) x.body.applyImpulse({ x: f.x * 6 * x.body.mass(), y: 4 * x.body.mass(), z: f.z * 6 * x.body.mass() }, true); this.damage(x, 1, f); this.fireOn(x, 'hit'); this.call(x, 'onHit'); } if (hit) { sfx('hit'); this.shake = Math.max(this.shake, .12); this.stage.host.vibrate?.(25); } }
   damage(x, n, dir) {
     if (!x.alive || !(x.comps.enemy || x.comps.breakable)) return; x.hp -= n; x.flash = .2; if (x.comps.enemy && dir) x.kb = dir.clone().multiplyScalar(7); if (x.hp > 0) return; const c = x.comps.enemy || x.comps.breakable, p = x.r.getWorldPosition(new V3()); this.burst(p.clone().setY(p.y + .5), x.comps.enemy ? '#ffffff' : '#c89a62', 14); sfx(x.comps.enemy ? 'hit' : 'boom');
@@ -203,10 +214,18 @@ export class Game {
   compsPre(e, dt) {
     const c = e.comps, r = e.r; if (c.move) { const m = c.move, T = m.time + m.wait, u = this.t % (T * 2), a = u < T ? Math.min(1, u / m.time) : 1 - Math.min(1, (u - T) / m.time), k = a * a * (3 - 2 * a); e.bx = m.x * k; e.by = m.y * k; e.bz = m.z * k; r.position.set(e.home.x + e.bx, e.home.y + e.by, e.home.z + e.bz); }
     if (c.bob) r.position.y = e.home.y + (c.move ? e.by : 0) + Math.sin(this.t * c.bob.sp * 2.4) * c.bob.h; if (c.spin && !e.dyn) { r.rotation.x += c.spin.x * D * dt; r.rotation.y += c.spin.y * D * dt; r.rotation.z += c.spin.z * D * dt; }
-    if (c.enemy) this.enemyStep(e, dt);
+    if (c.enemy) this.enemyStep(e, dt); else if (c.roam) return this.roamStep(e, dt);
     if (c.npc && r.userData.rigRoot && !c.enemy) { e.t += dt; animateRig(r.userData.rigRoot, e.o.type, 'idle', e.t); const p = this.player; if (p && this.nearPt(e) < 4 && CRITTERS.includes(e.o.type)) r.rotation.y = angDamp(r.rotation.y, Math.atan2(p.pos.x - r.position.x, p.pos.z - r.position.z), 6, dt); }
-    else if (r.userData.rigRoot && !c.enemy && !c.player && !r.userData.mixer) { e.t += dt; animateRig(r.userData.rigRoot, e.o.type, 'idle', e.t); }
+    else if (r.userData.rigRoot && !c.enemy && !c.player && !r.userData.mixer && r.position.distanceToSquared(this.focusPt()) < 2500) { e.t += dt; animateRig(r.userData.rigRoot, e.o.type, 'idle', e.t); }
     if (e.snd) e.snd.volume = clamp(1 - this.nearPt(e) / c.sound.dist, 0, 1) * c.sound.vol * this.set.vol;
+  }
+  // hayvanlar: evlerinin çevresinde sekiz çizerek dolaşır; uzaktakiler hesaplanmaz
+  roamStep(e, dt) {
+    const c = e.comps.roam, r = e.r, env = this.sc.env, fp = this.focusPt(), sw = c.mode === 'swim', fly = c.mode === 'fly'; if (r.position.distanceToSquared(fp) > 8100) return; e.t += dt; const go = sw || fly || Math.sin(e.t * .45 + e.home.x) > -.25; if (go) e.ph = (e.ph ?? e.home.x * 3 + e.home.z) + dt * c.speed / Math.max(.5, c.area) * .8; e.ph ??= e.home.x * 3 + e.home.z;
+    const a = e.ph, x = e.home.x + Math.sin(a) * c.area, z = e.home.z + Math.sin(a * 2) * c.area * .5, dir = Math.atan2(Math.cos(a), Math.cos(a * 2)); let y = e.home.y, pit = 0;
+    if (fly) y += Math.sin(e.t * .9) * .7; else if (sw) { y += Math.sin(e.t * .8) * .25; if (env.water) y = Math.min(y, env.waterY - .55 * r.scale.y); const u = c.leap ? (e.t % 7) / 1.5 : 2; if (u < 1) { y = Math.max(y, (env.water ? env.waterY : y) - .5) + Math.sin(u * Math.PI) * 2.6 * r.scale.y; pit = -Math.cos(u * Math.PI) * .95; } const out = u > .12 && u < .88; if (c.leap && out !== e.out) { e.out = out; if (env.water) { this.burst(v1.set(x, env.waterY, z), '#eaf8ff', 12); this.rip?.add(x, env.waterY, z, 2.4); if (this.nearPt(e) < 18) sfx('splash'); } } }
+    else { if (go || e.gy == null) { const h = this.ray({ x, y: r.position.y + 2.5, z }, { x: 0, y: -1, z: 0 }, 12, e); if (h) e.gy = r.position.y + 2.5 - h.t; else e.gy ??= y; } y = damp(r.position.y, e.gy, 12, dt); if (env.water && !env.under && e.gy < env.waterY - .3) { e.ph += dt * 1.5; } }
+    r.position.set(x, y, z); e.dir = angDamp(e.dir ?? dir, dir + (e.o.type === 'crab' ? Math.PI / 2 : 0), 5, dt); r.rotation.set(pit, e.dir, 0, 'YXZ'); if (r.userData.rigRoot && !r.userData.mixer) animateRig(r.userData.rigRoot, e.o.type, go ? 'run' : 'idle', e.t, go ? Math.min(1, .25 + c.speed * .12) : 0);
   }
   nearPt(e) { return e.r.getWorldPosition(v1).distanceTo(this.focusPt()); }
   focusPt() { return this.car ? this.car.r.position : this.player ? this.player.pos : this.stage.camera.position; }
@@ -279,7 +298,7 @@ export class Game {
     if (I.lookX || I.lookY) this.camFree = 1.6; else this.camFree -= dt; if (this.car) { const f = v1.set(0, 0, 1).applyQuaternion(e.r.quaternion); if (this.camFree < 0 && Math.abs(e.spd) > 1) this.yaw = angDamp(this.yaw, Math.atan2(f.x, f.z) + Math.PI, 2.6, dt); } else if (mode === 'third' && this.camFree < 0 && Math.abs(I.x) > .1) this.yaw -= I.x * dt * .9;
     const T = this.camT; T.x = damp(T.x, p.x, 18, dt); T.z = damp(T.z, p.z, 18, dt); T.y = damp(T.y, p.y, this.car || e.swim || !e.ground && e.vel?.y > -9 ? 5 : 11, dt); this.shake = Math.max(0, this.shake - dt); const sh = this.shake * .35, jx = Math.sin(this.t * 71) * sh, jy = Math.cos(this.t * 93) * sh; const look = v2.set(T.x + jx, T.y + (mode === 'first' ? 1.25 : 1.15) * s + jy, T.z);
     if (mode === 'first') { cam.position.copy(look); cam.rotation.set(-this.pitch, this.yaw, 0, 'YXZ'); this.yaw %= Math.PI * 2; }
-    else { const cp = Math.cos(this.pitch), d = mode === 'side' ? v1.set(0, .22, 1).normalize() : mode === 'top' ? v1.set(0, 1, .62).normalize() : v1.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); let L = c.dist * (mode === 'side' ? 1.4 : mode === 'top' ? 1.9 : 1) * Math.max(1, s * .8); const dir = d.clone(); if (mode === 'third') { const h = this.ray(look, dir, L + .3, e); if (h) L = Math.max(.6, h.t - .3); } this.camD = this.camD == null || L < this.camD ? L : damp(this.camD, L, 4, dt); cam.position.copy(look).addScaledVector(dir, this.camD); if (this.sc.env.water && cam.position.y < this.sc.env.waterY + .25 && p.y + s > this.sc.env.waterY) cam.position.y = this.sc.env.waterY + .25; cam.lookAt(look); }
+    else { const cp = Math.cos(this.pitch), d = mode === 'side' ? v1.set(0, .22, 1).normalize() : mode === 'top' ? v1.set(0, 1, .62).normalize() : v1.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp); let L = c.dist * (mode === 'side' ? 1.4 : mode === 'top' ? 1.9 : 1) * Math.max(1, s * .8); const dir = d.clone(); if (mode === 'third') { const h = this.ray(look, dir, L + .3, e); if (h) L = Math.max(.6, h.t - .3); } this.camD = this.camD == null || L < this.camD ? L : damp(this.camD, L, 4, dt); cam.position.copy(look).addScaledVector(dir, this.camD); if (this.sc.env.water && !this.sc.env.under && cam.position.y < this.sc.env.waterY + .25 && p.y + s > this.sc.env.waterY) cam.position.y = this.sc.env.waterY + .25; cam.lookAt(look); }
     this.stage.focus.copy(p); this.stage.grassAt = p;
   }
 
@@ -303,9 +322,9 @@ export class Game {
       for (const e of this.ents) if (e.dyn && e.body) { const t = e.body.translation(), q = e.body.rotation(); e.r.position.set(t.x, t.y, t.z); e.r.quaternion.set(q.x, q.y, q.z, q.w); if (t.y < this.sc.env.killY - 20) this.destroy(e); } else if (e.vc) this.carSync(e, h);
       if (this.state === 'play') for (const e of [...this.ents]) if (!e.still && e.alive && e !== this.player && this.state === 'play') this.compsTouch(e);
     }
-    if (!this.world) return; for (const e of this.ents) { e.r.userData.mixer?.update(dt); if (e.anim) e.anim.tick(); } for (const p of this.parts) p.update(dt); this.bur?.update(dt);
+    if (!this.world) return; for (const e of this.ents) { e.r.userData.mixer?.update(dt); if (e.anim) e.anim.tick(); } for (const p of this.parts) p.update(dt); this.bur?.update(dt); this.bubs?.update(dt); this.rip?.update(dt);
     if (I.tap && this.ents.some(e => e.fn?.onTap)) { const c = this.stage.r.domElement.getBoundingClientRect(); RC.setFromCamera(new THREE.Vector2((I.tap.x - c.left) / c.width * 2 - 1, 1 - (I.tap.y - c.top) / c.height * 2), this.stage.camera); const h = RC.intersectObject(this.stage.root, true)[0]; let o = h?.object; while (o && !o.userData.e) o = o.parent; if (o) this.call(o.userData.e, 'onTap'); }
-    const P = this.player; let act = null; if (this.car) { btn.push(['gas', 'jump', 'jump'], ['brake', 'jump', 'down']); if (P) act = 'exit'; btn.push(['jump', 'rotate', 'attack']); } else if (P) { if (P.c.jump > 0) btn.push(['jump', 'jump']); if (P.c.attack) btn.push(['attack', 'fist']); const cr = this.ents.find(e => e.vc && e.r.position.distanceTo(P.pos) < 3.2 * e.s); if (cr) act = cr; else if (this.useE && !this.talk) act = this.useE; }
+    const P = this.player; let act = null; if (this.car) { btn.push(['gas', 'jump', 'jump'], ['brake', 'jump', 'down']); if (P) act = 'exit'; btn.push(['jump', 'rotate', 'attack']); } else if (P) { if (P.c.jump > 0) btn.push(['jump', 'jump']); if (P.swim) btn.push(['dive', 'jump', 'down']); else if (P.c.attack) btn.push(['attack', 'fist']); const cr = this.ents.find(e => e.vc && e.r.position.distanceTo(P.pos) < 3.2 * e.s); if (cr) act = cr; else if (this.useE && !this.talk) act = this.useE; }
     if (act) btn.push(['use', act === 'exit' ? 'back' : act.vc ? 'car' : act.comps.npc ? 'chat' : 'hand']); I.setButtons(btn);
     if (act && I.pressed.has('use')) { if (act === 'exit') this.exitCar(); else if (act.vc) this.enterCar(act); else if (act.comps.npc) this.startTalk(act); if (act.r) { this.fireOn(act, 'use'); this.call(act, 'onUse'); } }
     this.camStep(dt); this.hud();
@@ -316,12 +335,31 @@ export class Game {
     const st = this.stage, i = LEVELS.indexOf(this.autoLevel); if (f < 42) { this.fast = 0; if (++this.slow >= 2) { this.slow = 0; this.noUp = true; if (st.scaleK > .75) { st.scaleK -= .15; st.resize(); } else if (i > 0) { this.autoLevel = LEVELS[i - 1]; this.applyQuality(); this.refreshVisuals(); } } } else { this.slow = 0; if (f > 57 && !this.noUp && i < 3 && ++this.fast >= 6) { this.fast = 0; this.autoLevel = LEVELS[i + 1]; this.applyQuality(); this.refreshVisuals(); } }
   }
   hide() { if (this.state === 'play') this.pause(); suspend(); this.ents.forEach(e => e.snd?.pause()); } resume() { resume(); this.ents.forEach(e => e.snd?.play().catch(() => { })); }
-  dispose() { this.dead = true; clearTimeout(this.tt); this.freeWorld(); this.bur?.dispose(); this.input.dispose(); removeEventListener('keydown', this.escH); this.stage.grassAt = null; this.ui.innerHTML = ''; }
+  dispose() { this.dead = true; clearTimeout(this.tt); this.stage.playing = false; this.freeWorld(); this.bur?.dispose(); this.rip?.dispose(); this.bubs?.dispose(); this.input.dispose(); removeEventListener('keydown', this.escH); this.stage.grassAt = null; this.ui.innerHTML = ''; }
 }
 // doğa nesnelerinde ucuz çarpışma: gövde silindiri ya da dış kabuk
-const TRUNK = { tree: [.27, 3.6], pine: [.3, 4.4], palm: [.18, 3.5], lamp: [.12, 2.9], cactus: [.3, 1.9] }, HULL = new Set(['rock', 'cliff', 'barrel']);
+const TRUNK = { tree: [.27, 3.6], pine: [.3, 4.4], palm: [.18, 3.5], lamp: [.12, 2.9], cactus: [.3, 1.9], birch: [.15, 3.2], cherry: [.24, 2], appletree: [.26, 3], orangetree: [.2, 2.4], willow: [.32, 3], poplar: [.4, 4], maple: [.26, 3.2], baobab: [.8, 3.8], acacia: [.2, 2.6], deadtree: [.24, 2.6], bamboo: [.42, 3], snowpine: [.3, 4.4], xmastree: [.3, 4], lollipop: [.12, 3], cottontree: [.16, 3], crystaltree: [.22, 3], alientree: [.22, 2.8], streetlight: [.1, 3.6], trafficlight: [.1, 3.2], stopsign: [.08, 2], torch: [.09, 1.5], scarecrow: [.25, 2.1], balloon: [.05, .5] }, HULL = new Set(['rock', 'cliff', 'barrel', 'sphere', 'dome', 'capsule', 'cone', 'boulder', 'pumpkin', 'jacko', 'snowman', 'stump', 'bomb', 'hay', 'crystal', 'iceberg', 'chest', 'gift', 'mailbox', 'hydrant', 'trash', 'pot', 'cone_t', 'tombstone', 'cupcake', 'icecream', 'watermelon', 'target', 'cake']);
+// ayrıntılı dış modellerin çarpışma şeklini sadeleştirir: yakın köşeleri birleştirir
+function simplify(p, idx) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], p[i]); hi[i % 3] = Math.max(hi[i % 3], p[i]); } const st = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 26 || 1, M = new Map(), sum = [], n = [], map = new Uint32Array(p.length / 3);
+  for (let i = 0; i < map.length; i++) { const k = [0, 1, 2].map(j => Math.round((p[i * 3 + j] - lo[j]) / st)).join(); let q = M.get(k); if (q === undefined) { M.set(k, q = n.length); n.push(0); sum.push(0, 0, 0); } n[q]++; for (let j = 0; j < 3; j++) sum[q * 3 + j] += p[i * 3 + j]; map[i] = q; }
+  const seen = new Set(), out = []; for (let i = 0; i < idx.length; i += 3) { const t = [map[idx[i]], map[idx[i + 1]], map[idx[i + 2]]]; if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const k = [...t].sort((a, b) => a - b).join(); if (seen.has(k)) continue; seen.add(k); out.push(...t); } if (!out.length) return [p, idx]; return [Float32Array.from(sum, (v, i) => v / n[i / 3 | 0]), out];
+}
 export const autoStart = () => 'medium'; // otomatik kalite Orta'dan başlar
 // sıfır alanlı üçgenler fizik motorunu çökertir (küre kutupları gibi)
+// eşyanın her parçası ayrı ve sade bir çarpışma şekli olur; boru, kemer gibi içi boş parçalar üçgen kalır
+function compound(kind, s, C) {
+  const out = [], P = [], I = [], S = new THREE.Matrix4().makeScale(s.x, s.y, s.z), M = new THREE.Matrix4(), inv = new THREE.Matrix4(), x = new V3(), y = new V3(), z = new V3(), v = new V3();
+  for (const g of solidParts(kind)) { const { src: [t, p], m } = g.userData; M.multiplyMatrices(S, m); M.extractBasis(x, y, z); const a = x.length(), b = y.length(), c = z.length(), sq = Math.abs(x.dot(y)) + Math.abs(y.dot(z)) + Math.abs(x.dot(z)) < 1e-3 * (a * b + b * c); inv.copy(S).multiply(m); const at = d => { inv.makeBasis(x.divideScalar(a), y.divideScalar(b), z.divideScalar(c)); if (inv.determinant() < 0) inv.makeBasis(x.negate(), y, z); const q = new THREE.Quaternion().setFromRotationMatrix(inv); v.setFromMatrixPosition(M); return d.setTranslation(v.x, v.y, v.z).setRotation(q); }, big = Math.min(a, b, c) > 1e-4;
+    if (big && sq && t === 'BoxGeometry') { out.push(at(C.cuboid(p.width * a / 2, p.height * b / 2, p.depth * c / 2))); continue; }
+    if (big && sq && t === 'CylinderGeometry' && Math.abs(a - c) < .02 * a && Math.abs(p.radiusTop - p.radiusBottom) < .15 * p.radiusBottom) { out.push(at(C.cylinder(p.height * b / 2, (p.radiusTop + p.radiusBottom) / 2 * a))); continue; }
+    if (big && sq && t === 'CapsuleGeometry' && Math.abs(a - c) < .02 * a && Math.abs(a - b) < .1 * a) { out.push(at(C.capsule((p.height ?? p.length) * b / 2, p.radius * a))); continue; }
+    const A = g.attributes.position, pts = new Float32Array(A.count * 3); for (let i = 0; i < A.count; i++) { v.fromBufferAttribute(A, i).applyMatrix4(S); v.toArray(pts, i * 3); }
+    if (!['LatheGeometry', 'TorusGeometry', 'ExtrudeGeometry', 'TubeGeometry', 'CircleGeometry', 'PlaneGeometry', 'ShapeGeometry', 'RingGeometry', 'BufferGeometry'].includes(t)) { const h = C.convexHull(pts); if (h) { out.push(h); continue; } }
+    const n = P.length / 3; for (const q of pts) P.push(q); for (const i of g.index.array) I.push(i + n);
+  }
+  if (I.length) { const f = new Float32Array(P); out.push(C.trimesh(f, solidTris(f, I))); } return out;
+}
 function solidTris(p, idx) {
   const out = [], a = new V3(), b = new V3(), c = new V3(); for (let i = 0; i < idx.length; i += 3) { a.fromArray(p, idx[i] * 3); b.fromArray(p, idx[i + 1] * 3).sub(a); c.fromArray(p, idx[i + 2] * 3).sub(a); if (b.cross(c).lengthSq() > 1e-12) out.push(idx[i], idx[i + 1], idx[i + 2]); }
   return new Uint32Array(out.length ? out : idx);
@@ -339,12 +377,20 @@ class Clips {
 }
 // kısa süreli patlama parçacıkları
 class Burst {
-  constructor(scene) { this.N = 240; this.i = 0; this.m = new THREE.InstancedMesh(new THREE.SphereGeometry(.09, 7, 5), new THREE.MeshBasicMaterial(), this.N); this.m.frustumCulled = false; this.m.count = this.N; this.p = Array.from({ length: this.N }, () => ({ l: 0, p: new V3(), v: new V3(), s: 1 })); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.N; i++) { this.m.setMatrixAt(i, z); this.m.setColorAt(i, WHITE); } scene.add(this.m); }
+  constructor(scene, up) { this.up = up; this.N = up ? 60 : 240; this.i = 0; this.m = new THREE.InstancedMesh(new THREE.SphereGeometry(.09, 7, 5), new THREE.MeshBasicMaterial(), this.N); this.m.frustumCulled = false; this.m.count = this.N; this.p = Array.from({ length: this.N }, () => ({ l: 0, p: new V3(), v: new V3(), s: 1 })); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.N; i++) { this.m.setMatrixAt(i, z); this.m.setColorAt(i, WHITE); } scene.add(this.m); }
   emit(p, c, n, s) { const C = new THREE.Color(c); for (let k = 0; k < n; k++) { const q = this.p[this.i], a = Math.random() * 6.28, v = (1.5 + Math.random() * 3) * s; q.l = q.L = .35 + Math.random() * .35; q.p.copy(p); q.v.set(Math.cos(a) * v, (1 + Math.random() * 4) * s, Math.sin(a) * v); q.s = .6 + Math.random(); this.m.setColorAt(this.i, C); this.i = (this.i + 1) % this.N; } this.m.instanceColor.needsUpdate = true; }
-  update(dt) { let any = false; for (let i = 0; i < this.N; i++) { const q = this.p[i]; if (q.l <= 0) continue; any = true; q.l -= dt; q.v.y -= 9 * dt; q.p.addScaledVector(q.v, dt); const s = Math.max(0, q.l / q.L) * q.s; this.m.setMatrixAt(i, m1.makeScale(s, s, s).setPosition(q.p)); } this.m.visible = any; if (any) this.m.instanceMatrix.needsUpdate = true; }
+  update(dt) { let any = false; for (let i = 0; i < this.N; i++) { const q = this.p[i]; if (q.l <= 0) continue; any = true; q.l -= dt; if (this.up) q.v.y = 1.4; else q.v.y -= 9 * dt; q.p.addScaledVector(q.v, dt); const s = Math.max(0, q.l / q.L) * q.s; this.m.setMatrixAt(i, m1.makeScale(s, s, s).setPosition(q.p)); } this.m.visible = any; if (any) this.m.instanceMatrix.needsUpdate = true; }
   dispose() { this.m.removeFromParent(); this.m.geometry.dispose(); this.m.dispose(); }
 }
-const WHITE = new THREE.Color('#fff'); let DOT;
+// su yüzeyinde büyüyüp sönen halkalar
+class Ripples {
+  constructor(scene) { this.N = 24; this.i = 0; this.m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), this.N); this.m.frustumCulled = false; this.m.renderOrder = 3; this.p = Array.from({ length: this.N }, () => ({ l: 0 })); const z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.N; i++) { this.m.setMatrixAt(i, z); this.m.setColorAt(i, WHITE); } scene.add(this.m); }
+  add(x, y, z, s) { Object.assign(this.p[this.i], { l: 1, x, y: y + .03, z, s }); this.i = (this.i + 1) % this.N; }
+  update(dt) { let any = false; for (let i = 0; i < this.N; i++) { const q = this.p[i]; if (q.l <= 0) continue; any = true; q.l = Math.max(0, q.l - dt * .8); const k = q.l ? (.5 + (1 - q.l) * 2.4) * q.s : 0; this.m.setMatrixAt(i, m1.makeScale(k, 1, k).setPosition(q.x, q.y, q.z)); this.m.setColorAt(i, RC0.setScalar(q.l * q.l * .55)); } this.m.visible = any; if (any) this.m.instanceMatrix.needsUpdate = this.m.instanceColor.needsUpdate = true; }
+  dispose() { this.m.removeFromParent(); this.m.geometry.dispose(); this.m.material.map.dispose(); this.m.material.dispose(); this.m.dispose(); }
+}
+const ringTex = () => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [a, b] of [[0, 0], [.42, 0], [.56, .28], [.62, .02], [.78, .05], [.88, .8], [.93, .25], [1, 0]]) g.addColorStop(a, `rgba(255,255,255,${b})`); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); };
+const RC0 = new THREE.Color(), WHITE = new THREE.Color('#fff'); let DOT;
 const PK = { fire: ['#ffb02e', '#ff4a1c', 26, .8, 1.7, .42, 1], smoke: ['#9a9a9a', '#4a4a4a', 12, 2.2, 1.1, .8, 0], spark: ['#fff3a8', '#ffc52e', 16, 1.1, .5, .13, 1], snow: ['#ffffff', '#ffffff', 60, 5, -1.6, .11, 0], bubble: ['#d8f5ff', '#9fdcff', 10, 1.8, .9, .16, 0], leaf: ['#8fc94c', '#d99a3c', 8, 4, -.9, .17, 0] };
 export class Parts {
   constructor(g, e, c) {

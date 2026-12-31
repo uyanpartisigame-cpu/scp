@@ -2,6 +2,7 @@
 import { makeObject, newProject, newScene } from './schema.js';
 import { newTerrain, packTerrain, terrainHeight } from './stage.js';
 import { rng } from './models.js';
+import { makeWorld } from './world.js';
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const hill = (x, z, cx, cz, r, h) => h * ss(r, r * .35, Math.hypot(x - cx, z - cz));
 const wav = (x, z) => Math.sin(x * .11 + 1) * Math.cos(z * .13) + .5 * Math.sin(x * .23 - z * .19);
@@ -66,6 +67,9 @@ export const TEMPLATES = [
   ['adventure', 'Ayı Macerası', 'Ada, düşmanlar, altınlar ve iki bölüm', () => [island(), sky()], ['bear', '#3d9be0', '#7fd05a']],
   ['sky', 'Gökyüzü Parkuru', 'Zıplama, hareketli zemin, anahtar ve kapı', () => [sky()], ['star', '#b39af5', '#ffd0e8']],
   ['race', 'Araba Dünyası', 'Pist, rampalar ve fizik', () => [race()], ['car', '#5a4fa5', '#ffae78']],
+  ['ocean', 'Deniz Macerası', 'Yunuslar, balıklar ve su altı', () => [makeWorld({ theme: 'tropic', size: 130, hills: .35, trees: .6, houses: 4, coins: 30, foes: 4, sea: true, hero: 'bear', seed: 41 }, 'Tropik Ada'), makeWorld({ theme: 'under', size: 110, hills: .4, trees: .7, houses: 0, coins: 25, foes: 4, sea: false, hero: 'hero:penguin', seed: 12 }, 'Su Altı')], ['dolphin', '#4fb4e8', '#1f7fc0']],
+  ['knight', 'Şövalye Krallığı', 'Kaleler, şövalye ve örümcekler', () => [makeWorld({ theme: 'castle', size: 120, hills: .5, trees: .55, houses: 5, coins: 30, foes: 8, sea: true, hero: 'hero:knight', seed: 77 }, 'Krallık')], ['castle', '#5b8fd6', '#a9d98a']],
+  ['space', 'Uzay Üssü', 'Düşük yerçekimi ve uzaylılar', () => [makeWorld({ theme: 'space', size: 120, hills: .6, trees: .5, houses: 5, coins: 30, foes: 6, sea: false, hero: 'hero:astronaut', seed: 5 }, 'Ay Üssü')], ['rocket', '#12062b', '#6a4a9c']],
   ['blank', 'Boş oyun', 'Düz arazi ve bir ayı', () => [blank()], ['rbox', '#5c6b80', '#a7b4c4']],
 ];
 export function fromTemplate(id, name) { const t = TEMPLATES.find(t => t[0] === id), p = newProject(name || t[1]); p.scenes = t[3](); return p; }

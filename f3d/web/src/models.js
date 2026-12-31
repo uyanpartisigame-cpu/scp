@@ -3,11 +3,15 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { moreProps, MORE_COLORS } from './props.js';
+import { heroParts } from './hero.js';
+import { animalParts, animateAnimal, ANIMAL_COLORS } from './animals.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let lod = 1; // kalite ayarına göre ayrıntı çarpanı
 export function setLod(v) { if (v !== lod) { lod = v; cache.forEach(g => g.dispose()); cache.clear(); } }
-const S = n => Math.max(5, Math.round(n * lod));
+let prim = false; let col = 0; // 0 değilse sade çarpışma şekli üretiliyor: en fazla bu kadar kenar
+const S = n => col ? Math.min(col, Math.max(5, Math.round(n))) : Math.max(5, Math.round(n * lod));
 const cache = new Map();
 
 // tekrarlanabilir rastgelelik
@@ -17,7 +21,7 @@ export const shade = (c, k) => { _c.set(c); const h = {}; _c.getHSL(h); _c.setHS
 
 // parça: geometri + renk + dönüşüm. grad verilirse alttan üste renk geçişi yapar.
 function P(geo, color, p = [0, 0, 0], r = [0, 0, 0], s = 1, grad) {
-  if (!geo.index) geo = mergeVertices(geo);
+  const src = [geo.type, geo.parameters]; if (!geo.index) geo = mergeVertices(geo);
   const m = new THREE.Matrix4().compose(V(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), Array.isArray(s) ? V(...s) : V(s, s, s));
   geo.computeBoundingBox();
   const bb = geo.boundingBox, pos = geo.attributes.position, n = pos.count, col = new Float32Array(n * 3);
@@ -25,15 +29,16 @@ function P(geo, color, p = [0, 0, 0], r = [0, 0, 0], s = 1, grad) {
   for (let i = 0; i < n; i++) { t.copy(a).lerp(b, grad ? (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y || 1) : 0); t.toArray(col, i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) geo.deleteAttribute(k);
+  if (prim) geo.userData = { src, m };
   geo.applyMatrix4(m);
   return geo;
 }
-const join = parts => { const g = mergeGeometries(parts); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+const join = parts => { if (col && parts.length > 1) { const v = new THREE.Vector3(), k = parts.filter(p => { p.boundingBox.getSize(v); return Math.max(v.x, v.y, v.z) > .3 && v.x * v.y * v.z > .004; }); if (k.length) parts = k; } if (prim) return parts; const g = mergeGeometries(parts); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
 const sph = (r = 1, d = 16) => new THREE.SphereGeometry(r, S(d), S(d * .7));
 const cyl = (a, b, h, d = 14) => new THREE.CylinderGeometry(a, b, h, S(d), 1);
 const cap = (r, h, d = 10) => new THREE.CapsuleGeometry(r, h, S(d * .5), S(d));
 const tor = (r, t, d = 12, a = Math.PI * 2) => new THREE.TorusGeometry(r, t, S(d * .6), S(d * 1.6), a);
-const rb = (x, y, z, r = .08) => new RoundedBoxGeometry(x, y, z, Math.max(1, Math.round(2 * lod)), Math.min(r, x / 2.01, y / 2.01, z / 2.01));
+const rb = (x, y, z, r = .08) => col ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, Math.max(1, Math.round(2 * lod)), Math.min(r, x / 2.01, y / 2.01, z / 2.01));
 const cone = (r, h, d = 14) => new THREE.ConeGeometry(r, h, S(d), 1);
 
 // organik yumru: dikişsiz, pürüzlü küre
@@ -52,7 +57,7 @@ function blob(r, amp, seed, d = 14) {
 }
 function shape(pts, depth, bevel = .05) {
   const s = new THREE.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y));
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: Math.max(1, Math.round(2 * lod)), curveSegments: S(8) });
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: !col && bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: Math.max(1, Math.round(2 * lod)), curveSegments: S(8) });
   g.translate(0, 0, -depth / 2); return g;
 }
 function heartGeo() {
@@ -112,9 +117,18 @@ const R = {
   spikes: c => { const a = [P(rb(1.6, .1, 1.6, .04), '#59606e', [0, .05, 0])]; for (let i = 0; i < 9; i++) a.push(P(cone(.17, .6, 9), c, [(i % 3 - 1) * .5, .38, ((i / 3 | 0) - 1) * .5], [0, 0, 0], 1, '#ffffff')); return join(a); },
   portal: c => join([P(tor(1.1, .16, 26), c, [0, 1.25, 0]), P(new THREE.CircleGeometry(1.05, S(26)), shade(c, 1.45), [0, 1.25, 0]), P(new THREE.CircleGeometry(1.05, S(26)), shade(c, 1.45), [0, 1.25, 0], [0, Math.PI, 0]), P(rb(1.4, .2, .7, .08), '#7b8290', [0, .08, 0])]),
 };
+const half = (r, d = 16) => new THREE.SphereGeometry(r, S(d), S(d * .4), 0, Math.PI * 2, 0, Math.PI / 2), disc = (r, d = 16) => new THREE.CircleGeometry(r, S(d)), oct = r => new THREE.OctahedronGeometry(r), lathe = (pts, d = 16) => new THREE.LatheGeometry(pts.map(a => new THREE.Vector2(...a)), S(d));
+// ince parçaların köşesi zaten görünmez: daha az üçgen
+const thin = (x, y, z, r) => { const m = Math.min(x, y, z); return m < .075 ? new THREE.BoxGeometry(x, y, z) : col || m > .3 ? rb(x, y, z, r) : new RoundedBoxGeometry(x, y, z, 1, Math.min(r ?? .08, m / 2.01)); };
+const KIT = { P, join, sph, cyl, cap, tor, rb: thin, cone, blob, shape, shade, lathe, half, disc, oct, star5 };
+Object.assign(R, moreProps(KIT));
+// fizik için sade şekil: yuvarlak köşeler, kapı kolu, pencere gibi ayrıntılar atılır (yakınında kasmanın nedeni bunlardı)
+const FINE = new Set(['cylinder', 'cone', 'torus', 'dome', 'tube', 'capsule', 'sphere', 'platform', 'island', 'arch', 'road', 'pipe']), solids = new Map();
+// [{ src, m, geometri }] : fizik motoru kutu ve silindiri olduğu gibi kullanır, en hızlısı budur
+export function solidParts(kind) { let g = solids.get(kind); if (!g) { col = FINE.has(kind) ? 16 : 8; prim = true; try { g = R[kind]('#fff'); } finally { col = 0; prim = false; } if (!Array.isArray(g)) g = [g]; solids.set(kind, g); } return g; }
 function star5(o, i) { const a = []; for (let k = 0; k < 10; k++) { const t = k * Math.PI / 5 + Math.PI / 2, r = k % 2 ? i : o; a.push([Math.cos(t) * r, Math.sin(t) * r]); } return a; }
 
-export const MODEL_COLORS = { box: '#7fa7d9', rbox: '#e39a5c', sphere: '#e5695f', cylinder: '#69b8a6', cone: '#e8b44c', capsule: '#a98bd8', torus: '#e98bb0', dome: '#7fa7d9', ramp: '#c9a77a', stairs: '#c4b8a4', arch: '#d8c3a0', tube: '#57a862', tree: '#5fae4a', pine: '#3f8a55', palm: '#5cae4b', bush: '#58a548', rock: '#a39c92', cliff: '#a8937c', flower: '#ff8fb8', mushroom: '#e2513f', cloud: '#ffffff', log: '#7d5638', cactus: '#4f9d58', house: '#d9604a', tower: '#4f7fc4', fence: '#b98a5a', bridge: '#b07d4e', sign: '#c89560', crate: '#c08a50', barrel: '#a86a3c', lamp: '#ffe9a8', platform: '#74bd57', island: '#74bd57', coin: '#ffc52e', gem: '#3fc6e8', star: '#ffd23c', heart: '#ff4d6a', key: '#ffc52e', flag: '#f0563f', spring: '#f0563f', spikes: '#a9b2c0', portal: '#8a5cf0', bear: '#a8683a', cat: '#8d93a3', bunny: '#e9ddd0', robot: '#7fb0c8', slime: '#6fce5a', bee: '#ffc52e', car: '#e2483d' };
+export const MODEL_COLORS = { box: '#7fa7d9', rbox: '#e39a5c', sphere: '#e5695f', cylinder: '#69b8a6', cone: '#e8b44c', capsule: '#a98bd8', torus: '#e98bb0', dome: '#7fa7d9', ramp: '#c9a77a', stairs: '#c4b8a4', arch: '#d8c3a0', tube: '#57a862', tree: '#5fae4a', pine: '#3f8a55', palm: '#5cae4b', bush: '#58a548', rock: '#a39c92', cliff: '#a8937c', flower: '#ff8fb8', mushroom: '#e2513f', cloud: '#ffffff', log: '#7d5638', cactus: '#4f9d58', house: '#d9604a', tower: '#4f7fc4', fence: '#b98a5a', bridge: '#b07d4e', sign: '#c89560', crate: '#c08a50', barrel: '#a86a3c', lamp: '#ffe9a8', platform: '#74bd57', island: '#74bd57', coin: '#ffc52e', gem: '#3fc6e8', star: '#ffd23c', heart: '#ff4d6a', key: '#ffc52e', flag: '#f0563f', spring: '#f0563f', spikes: '#a9b2c0', portal: '#8a5cf0', bear: '#a8683a', cat: '#8d93a3', bunny: '#e9ddd0', robot: '#7fb0c8', slime: '#6fce5a', bee: '#ffc52e', car: '#e2483d', racecar: '#ff9a2e', truck: '#4f7fc4', hero: '#a8683a', ...MORE_COLORS, ...ANIMAL_COLORS };
 export const isProp = k => k in R;
 export function propGeometry(kind, color) {
   color = color || MODEL_COLORS[kind]; const key = kind + color;
@@ -160,35 +174,41 @@ function bee(c, mat) {
   const w = s => [P(sph(.25, 10), '#e8f6ff', [s * .32, 1.32, -.05], [0, 0, s * -.9], [.55, 1, .1])];
   return group({ body: b, armL: w(-1), armR: w(1) }, mat, { armL: [-.12, 1.15, -.05], armR: [.12, 1.15, -.05] });
 }
-function car(c, mat) {
-  const body = [P(rb(1.5, .45, 3, .2), c, [0, .55, 0]), P(rb(1.25, .5, 1.5, .22), '#bfe4f5', [0, .95, -.15]), P(rb(1.28, .1, 1.3, .05), c, [0, 1.2, -.15]), P(rb(1.55, .16, .25, .07), '#3c4250', [0, .4, 1.45]), P(rb(1.55, .16, .25, .07), '#3c4250', [0, .4, -1.45])];
+function car(c, mat, kind) {
+  const body = kind === 'racecar' ? [P(rb(1.1, .3, 3, .14), c, [0, .42, 0]), P(cone(.42, 1, 12), c, [0, .42, 1.55], [Math.PI / 2, 0, 0], [1.2, 1, .45]), P(rb(.7, .3, .9, .14), '#262a33', [0, .62, -.1]), P(sph(.2, 12), '#ffffff', [0, .85, -.15]), P(rb(.24, .09, .1, .03), '#33363f', [0, .86, .03]), P(rb(1.6, .07, .4, .03), shade(c, .8), [0, 1.02, -1.45]), P(rb(.08, .5, .3, .02), '#33363f', [.5, .78, -1.45]), P(rb(.08, .5, .3, .02), '#33363f', [-.5, .78, -1.45]), P(rb(1.6, .06, .35, .03), shade(c, .8), [0, .25, 1.75]), P(rb(.24, .02, 2.4, .01), '#ffffff', [0, .575, .3])]
+    : kind === 'truck' ? [P(rb(1.5, .5, 3.1, .12), '#33363f', [0, .5, 0]), P(rb(1.45, 1, 1, .2), c, [0, 1.15, .95]), P(rb(1.3, .45, .3, .08), '#bfe4f5', [0, 1.35, 1.36]), P(rb(1.55, 1.3, 1.9, .06), '#f4f1e8', [0, 1.4, -.6]), P(rb(1.57, .25, 1.92, .03), c, [0, 1.2, -.6]), P(rb(1.55, .16, .2, .07), '#aab2c0', [0, .42, 1.55])] : [P(rb(1.5, .45, 3, .2), c, [0, .55, 0]), P(rb(1.25, .5, 1.5, .22), '#bfe4f5', [0, .95, -.15]), P(rb(1.28, .1, 1.3, .05), c, [0, 1.2, -.15]), P(rb(1.55, .16, .25, .07), '#3c4250', [0, .4, 1.45]), P(rb(1.55, .16, .25, .07), '#3c4250', [0, .4, -1.45])];
   for (const s of [-1, 1]) body.push(P(sph(.14, 10), '#fff6c9', [s * .5, .62, 1.45], [0, 0, 0], [1, 1, .5]), P(sph(.11, 9), '#ff4b3e', [s * .52, .62, -1.47], [0, 0, 0], [1, 1, .5]));
-  const wheel = [P(cyl(.34, .34, .26, 20), '#262a33', [0, 0, 0], [0, 0, Math.PI / 2]), P(cyl(.19, .19, .28, 14), '#d5dae3', [0, 0, 0], [0, 0, Math.PI / 2]), P(rb(.3, .3, .07, .02), '#8b93a1')];
+  const wheel = [P(cyl(.34, .34, kind === 'racecar' ? .34 : .26, 20), '#262a33', [0, 0, 0], [0, 0, Math.PI / 2]), P(cyl(.19, .19, .28, 14), '#d5dae3', [0, 0, 0], [0, 0, Math.PI / 2]), P(rb(.3, .3, .07, .02), '#8b93a1')];
   const parts = { body }, pv = {};
   [[-.72, .95], [.72, .95], [-.72, -.95], [.72, -.95]].forEach(([x, z], i) => { parts['w' + i] = wheel.map(g => g.clone().translate(x, .34, z)); pv['w' + i] = [x, .34, z]; });
   return group(parts, mat, pv);
 }
-export const CRITTERS = ['bear', 'cat', 'bunny', 'robot'];
-export const isRig = k => CRITTERS.includes(k) || k === 'slime' || k === 'bee' || k === 'car';
-export function makeRig(kind, color, mat) {
+export const CARS = ['car', 'racecar', 'truck'];
+export const CRITTERS = ['bear', 'cat', 'bunny', 'robot', 'hero'];
+export const isAnimal = k => k in ANIMAL_COLORS;
+function hero(look, mat) { const { L, ...parts } = heroParts(look, KIT), g = group(parts, mat, { body: [0, .3, 0], head: [0, .85, 0], armL: [-.31, .78, 0], armR: [.31, .78, 0], legL: [-.17, .36, 0], legR: [.17, .36, 0] }); g.userData.rig.head.scale.setScalar(L.head); g.scale.set(L.wide, L.tall, L.wide); return g; }
+export const isRig = k => CRITTERS.includes(k) || k === 'slime' || k === 'bee' || CARS.includes(k) || isAnimal(k);
+export function makeRig(kind, color, mat, look) {
+  if (kind === 'hero') return hero(color ? { ...look, skin: color } : look, mat); if (isAnimal(kind)) return group(...((a) => [a[0], mat, a[1]])(animalParts(kind, color || MODEL_COLORS[kind], KIT)));
   const c = color || MODEL_COLORS[kind];
-  return kind === 'slime' ? slime(c, mat) : kind === 'bee' ? bee(c, mat) : kind === 'car' ? car(c, mat) : critter(kind, c, mat);
+  return kind === 'slime' ? slime(c, mat) : kind === 'bee' ? bee(c, mat) : CARS.includes(kind) ? car(c, mat, kind) : critter(kind, c, mat);
 }
 // durum: idle | run | jump | fall | attack | swim ; sp: hız oranı 0..1
 export function animateRig(root, kind, state, t, sp = 1, atk = 0) {
   const r = root.userData.rig; if (!r) return;
   if (kind === 'slime') { const k = Math.sin(t * (sp > .05 ? 9 : 3)) * (sp > .05 ? .16 : .06); r.body.scale.set(1 - k * .6, 1 + k, 1 - k * .6); return; }
   if (kind === 'bee') { r.armL.rotation.z = Math.sin(t * 45) * .6; r.armR.rotation.z = -r.armL.rotation.z; r.body.position.y = Math.sin(t * 3) * .08; r.armL.position.y = r.armL.userData.rest.y + r.body.position.y; r.armR.position.y = r.armR.userData.rest.y + r.body.position.y; return; }
-  if (kind === 'car') return;
+  if (CARS.includes(kind)) return; if (isAnimal(kind)) return animateAnimal(r, kind, t, state === 'idle' ? 0 : sp);
   const { body, head, armL, armR, legL, legR } = r, y = (m, d) => m.position.y = m.userData.rest.y + d;
   let la = 0, ra = 0, ll = 0, rl = 0, bx = 0, dy = 0, hz = 0, az = 0;
   if (state === 'run') { const w = t * (6 + sp * 7), a = .35 + sp * .75; ll = Math.sin(w) * a; rl = -ll; la = -ll * 1.1; ra = ll * 1.1; bx = sp * .16; dy = Math.abs(Math.cos(w)) * .07 * sp; hz = Math.sin(w) * .04; }
   else if (state === 'jump') { la = ra = -2.6; ll = .5; rl = -.35; az = .2; }
   else if (state === 'fall') { la = ra = -1.9; ll = .25; rl = -.25; az = .7 + Math.sin(t * 22) * .15; }
-  else if (state === 'swim') { const w = t * 6; la = -1.6 + Math.sin(w) * .9; ra = -1.6 - Math.sin(w) * .9; ll = Math.sin(w * 1.6) * .5; rl = -ll; bx = .5; }
+  else if (state === 'swim') { const w = t * 5.2; la = -w; ra = -w + Math.PI; ll = Math.sin(w * 2.2) * .42; rl = -ll; hz = Math.sin(w) * .16; } // serbest stil: kollar sırayla döner, ayaklar çırpar
+  else if (state === 'float') { const w = t * 2.6; la = -.35 + Math.sin(w) * .45; ra = -.35 - Math.sin(w) * .45; az = 1.05 + Math.cos(w) * .3; ll = Math.sin(w * 1.5) * .55; rl = -ll; dy = Math.sin(t * 1.8) * .05; }
   else { const b = Math.sin(t * 2.2); dy = b * .012; la = ra = b * .05; hz = Math.sin(t * .9) * .05; }
-  if (atk > 0) { ra = -1.9 + Math.sin(atk * Math.PI) * .7; bx += .12; }
-  legL.rotation.x = ll; legR.rotation.x = rl; armL.rotation.set(la, 0, -az); armR.rotation.set(ra, 0, az); body.rotation.x = bx; head.rotation.set(bx * .3, 0, hz);
+  if (atk > 0 && state !== 'swim') { ra = -1.9 + Math.sin(atk * Math.PI) * .7; bx += .12; }
+  legL.rotation.x = ll; legR.rotation.x = rl; armL.rotation.set(la, 0, -az); armR.rotation.set(ra, 0, az); body.rotation.x = bx; head.rotation.set(state === 'swim' ? -.75 : bx * .3, state === 'swim' ? hz * 1.6 : 0, hz);
   head.position.z = Math.sin(bx) * .55; armL.position.z = armR.position.z = Math.sin(bx) * .48;
   y(body, dy); y(head, dy * 1.4); y(armL, dy); y(armR, dy);
 }

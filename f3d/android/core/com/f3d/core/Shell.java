@@ -28,7 +28,7 @@ import java.util.Map;
 
 /** Tam ekran WebView: dosyaları yalnızca uygulamanın içinden verir, internete hiç çıkmaz. */
 public class Shell {
-    public static final String ORIGIN = "https://f3d.local/";
+    public static final String HOST = "f3d.local";
 
     public interface Files { InputStream open(String path) throws IOException; }
 
@@ -38,8 +38,12 @@ public class Shell {
     private boolean dead;
     private static long lastCrash;
 
+    public Shell(Activity a, final Files files, Object bridge) { this(a, files, bridge, HOST); }
+
+    /** host: her web oyunu kendi adresinde açılır, kayıtları birbirine ve F3D'ye karışmaz. bridge null ise telefon köprüsü yoktur. */
     @SuppressLint("SetJavaScriptEnabled")
-    public Shell(Activity a, final Files files, Object bridge) {
+    public Shell(Activity a, final Files files, Object bridge, final String host) {
+        final String origin = "https://" + host + "/";
         act = a;
         Window w = a.getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -60,11 +64,11 @@ public class Shell {
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(files, r); }
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().equals(ORIGIN); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(files, r, host); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { String u = r.getUrl().toString(); return bridge != null ? !u.equals(origin) : !u.startsWith(origin); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { crashed(); return true; }
         });
-        web.addJavascriptInterface(bridge, "F3DHost");
+        if (bridge != null) web.addJavascriptInterface(bridge, "F3DHost");
         FrameLayout root = new FrameLayout(a);
         root.setBackgroundColor(Color.rgb(20, 26, 38));
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -76,7 +80,7 @@ public class Shell {
         }
         a.setContentView(root);
         immersive();
-        web.loadUrl(ORIGIN);
+        web.loadUrl(origin);
     }
 
     public void immersive() {
@@ -129,14 +133,18 @@ public class Shell {
         web.destroy();
     }
 
-    private static WebResourceResponse serve(Files files, WebResourceRequest r) {
+    private static WebResourceResponse serve(Files files, WebResourceRequest r, String host) {
         String path = r.getUrl().getPath();
         Map<String, String> h = new HashMap<>();
-        if ("f3d.local".equals(r.getUrl().getHost()) && path != null && !path.contains("..")) {
-            if (path.equals("/")) path = "/index.html";
+        if (host.equals(r.getUrl().getHost()) && path != null && !path.contains("..")) {
+            if (path.endsWith("/")) path += "index.html";
             try (InputStream in = files.open(path.substring(1))) {
                 byte[] d = readAll(in);
                 h.put("Cache-Control", "no-store");
+                if (!host.equals(HOST)) { // Godot gibi motorların çok çekirdekli web oyunları bunu ister
+                    h.put("Cross-Origin-Opener-Policy", "same-origin");
+                    h.put("Cross-Origin-Embedder-Policy", "require-corp");
+                }
                 h.put("Accept-Ranges", "bytes");
                 String range = null;
                 for (Map.Entry<String, String> e : r.getRequestHeaders().entrySet()) if (e.getKey().equalsIgnoreCase("Range")) range = e.getValue();
@@ -160,8 +168,13 @@ public class Shell {
 
     public static String mime(String p) {
         switch (p.substring(p.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
-            case "html": return "text/html";
-            case "js": return "text/javascript";
+            case "html": case "htm": return "text/html";
+            case "wasm": return "application/wasm";
+            case "svg": return "image/svg+xml";
+            case "gif": return "image/gif";
+            case "mp4": return "video/mp4";
+            case "webm": return "video/webm";
+            case "js": case "mjs": return "text/javascript";
             case "css": return "text/css";
             case "json": return "application/json";
             case "png": return "image/png";

@@ -26,7 +26,11 @@ public class MainActivity extends Activity {
             if (q.length != 3) throw new IOException("yol");
             return new FileInputStream(bridge.store.asset(q[1], q[2]));
         }, bridge);
+        if (b == null) opened(getIntent());
     }
+
+    private void opened(Intent i) { if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) bridge.view(i.getData()); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); opened(i); }
 
     @Override protected void onActivityResult(int req, int res, Intent d) { bridge.onResult(req, res == RESULT_OK && d != null ? d.getData() : null); }
     @Override protected void onPause() { shell.pause(); super.onPause(); }

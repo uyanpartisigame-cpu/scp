@@ -12,6 +12,8 @@ Test: `test/run.sh proje.json oyun.apk` telefondaki dışa aktarma yolunu masaü
 | --- | --- |
 | `web/src/stage.js` | Görüntü: kalite seviyeleri, gökyüzü, su, arazi, çim, malzemeler (three.js) |
 | `web/src/models.js` | Kodla üretilen yumuşak hatlı modeller ve karakter animasyonları |
+| `web/src/props.js`, `animals.js` | Ek eşyalar, ağaçlar, yapılar; hayvanlar ve deniz canlıları |
+| `web/src/hero.js`, `designer.js` | Parçalardan kurulan karakterler ve karakter tasarlama ekranı |
 | `web/src/game.js` | Oyun döngüsü: fizik (Rapier), oyuncu, düşman, araba, kurallar, kod |
 | `web/src/schema.js` | Nesne türleri, davranışlar, kurallar. Editör panelleri buradan üretilir |
 | `web/src/editor.js` | Editör arayüzü |
@@ -21,6 +23,14 @@ Test: `test/run.sh proje.json oyun.apk` telefondaki dışa aktarma yolunu masaü
 | `android/app` | Proje deposu, dosya seçme, APK yapma |
 
 APK yapma ve imzalama kodu üst klasördeki `scp` ile ortaktır (`ApkBuilder`, `Keys`, `Axml`).
+
+## Dışa aktarma ve ZIP
+- **APK:** Android uygulaması.
+- **Windows ve Linux ZIP'i:** `oyun.html` tek başına çalışır (tarayıcı motoru, internet gerekmez); `OYNA-Windows.bat` ve `oyna-linux.sh` kendi penceresinde açar. `f3d-proje/` klasörü sayesinde aynı ZIP F3D'de yeniden düzenlenir.
+- **ZIP aç:** F3D ZIP'leri düzenlenir; `index.html` içeren web oyunları (Godot Web çıktısı dahil) `WebGameActivity` içinde, F3D köprüsü olmadan ve her biri kendi adresinde oynatılır.
+
+## Çarpışma şekilleri
+Hazır eşyalar üçgen ağı yerine parça parça kutu, silindir ve dışbükey şekil kullanır (`compound`, `game.js`). Yeni eşya eklerken `P(...)` parçaları bu şekle kendiliğinden çevrilir.
 
 ## Kalite seviyeleri
 En düşük, Düşük, Orta, Yüksek, En yüksek ve Otomatik. Otomatik, oyun takılırsa önce çözünürlüğü sonra seviyeyi düşürür; telefon rahatsa yükseltir.

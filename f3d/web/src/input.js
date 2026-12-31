@@ -7,18 +7,18 @@ export class Input {
     layer.innerHTML = '<div class="stick"><i></i></div><div class="pads"></div>'; this.stick = layer.querySelector('.stick'); this.nub = this.stick.firstChild; this.pads = layer.querySelector('.pads');
     const P = this.ptr = new Map();
     on(view, 'pointerdown', e => {
-      e.preventDefault(); const left = e.clientX < innerWidth * .42 && e.pointerType !== 'mouse'; try { view.setPointerCapture(e.pointerId); } catch { }
+      e.preventDefault(); if (this.lock && e.pointerType === 'mouse') { if (document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } else if (e.button === 0) this.press('attack'); return; } const left = (this.lefty ? e.clientX > innerWidth * .58 : e.clientX < innerWidth * .42) && e.pointerType !== 'mouse'; try { view.setPointerCapture(e.pointerId); } catch { }
       if (left && ![...P.values()].some(p => p.stick)) { P.set(e.pointerId, { stick: 1, x: e.clientX, y: e.clientY }); this.stick.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; this.stick.classList.add('on'); }
       else P.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
     });
     on(view, 'pointermove', e => {
-      const p = P.get(e.pointerId); if (!p) return;
+      if (this.lock && document.pointerLockElement === view) { this.lookX += e.movementX * .0028 * this.sens; this.lookY += e.movementY * .0022 * this.sens; return; } const p = P.get(e.pointerId); if (!p) return;
       if (p.stick) { let dx = e.clientX - p.x, dy = e.clientY - p.y; const d = Math.hypot(dx, dy), R = 52; if (d > R) { dx *= R / d; dy *= R / d; } this.jx = dx / R; this.jy = -dy / R; this.nub.style.transform = `translate(${dx}px,${dy}px)`; }
       else { this.lookX += (e.clientX - p.x) * .0055 * this.sens; this.lookY += (e.clientY - p.y) * .0045 * this.sens; p.x = e.clientX; p.y = e.clientY; }
     });
-    const up = e => { const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); if (p.stick) { this.jx = this.jy = 0; this.nub.style.transform = ''; this.stick.style.cssText = ''; this.stick.classList.remove('on'); } else if (e.type === 'pointerup' && performance.now() - p.t < 260 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12) this.tap = { x: e.clientX, y: e.clientY }; };
+    const up = e => { if (this.lock && e.pointerType === 'mouse') this.down.delete('attack'); const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); if (p.stick) { this.jx = this.jy = 0; this.nub.style.transform = ''; this.stick.style.cssText = ''; this.stick.classList.remove('on'); } else if (e.type === 'pointerup' && performance.now() - p.t < 260 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12) this.tap = { x: e.clientX, y: e.clientY }; };
     on(view, 'pointerup', up); on(view, 'pointercancel', up);
-    const K = { Space: 'jump', KeyJ: 'attack', KeyF: 'attack', KeyE: 'use' };
+    const K = { Space: 'jump', KeyJ: 'attack', KeyF: 'attack', KeyE: 'use', KeyC: 'dive', ShiftLeft: 'dive' };
     on(window, 'keydown', e => { if (e.target.matches?.('input,textarea')) return; if (!e.repeat) { this.keys.add(e.code); if (K[e.code]) this.press(K[e.code]); } if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
     on(window, 'keyup', e => { this.keys.delete(e.code); if (K[e.code]) this.down.delete(K[e.code]); });
     on(window, 'blur', () => { this.keys.clear(); this.down.clear(); });

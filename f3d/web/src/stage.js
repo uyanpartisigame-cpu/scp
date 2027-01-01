@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SKIES } from './schema.js';
+import { SKIES, lampOf } from './schema.js';
 import { setLod, propGeometry, isProp, isRig, makeRig, MODEL_COLORS, rng } from './models.js';
 
 export const QUALITY = {
@@ -18,8 +18,9 @@ export const QUALITY = {
   ultra: { label: 'En yüksek', px: 3, lod: 2, std: 1, shadow: 4096, far: 900, grass: 45000, gr: 55, lights: 8, parts: 1.5, env: 1, bloom: 1, ao: 1 },
 };
 // kendiliğinden parlayan ve çevresini aydınlatan eşyalar
-export const LAMPS = { lamp: 2.6, streetlight: 3.3, torch: 1.6, campfire: .8, jacko: .5, lighthouse: 5.4 }, GLOW = { lamp: .5, streetlight: .3, torch: .5, campfire: .5, jacko: .35, crystal: .3, crystaltree: .25, alientree: .2, lighthouse: .1 };
+export const LAMPS = { lamp: 2.6, streetlight: 3.3, torch: 1.6, campfire: .8, jacko: .5, lighthouse: 5.4, ceillamp: -.35, bulb: -.8, walllamp: .05, monitor: .4, candle: .35 }, GLOW = { ceillamp: .8, bulb: .8, walllamp: .5, monitor: .35, candle: .5, powerbox: .1, lamp: .5, streetlight: .3, torch: .5, campfire: .5, jacko: .35, crystal: .3, crystaltree: .25, alientree: .2, lighthouse: .1 };
 export const LEVELS = Object.keys(QUALITY);
+import { mapGeometries, patTexture, PAT_M } from './plan.js';
 const D = Math.PI / 180;
 
 // ---------- arazi verisi
@@ -38,7 +39,7 @@ export function terrainHeight(t, x, z) {
   const i = Math.min(t.n - 2, u | 0), j = Math.min(t.n - 2, v | 0), a = u - i, b = v - j, H = (i, j) => t.h[j * t.n + i];
   return (H(i, j) * (1 - a) + H(i + 1, j) * a) * (1 - b) + (H(i, j + 1) * (1 - a) + H(i + 1, j + 1) * a) * b;
 }
-const pal = PAINTS.map(p => new THREE.Color(p[1]));
+const pal = PAINTS.map(p => new THREE.Color(p[1])); export const PAINT_RGB = pal;
 export function terrainGeometry(t) {
   const { n, size } = t, g = new THREE.BufferGeometry(), pos = new Float32Array(n * n * 3), idx = new Uint32Array((n - 1) * (n - 1) * 6);
   let k = 0;
@@ -111,9 +112,13 @@ export class Stage {
     this.mats.forEach(m => m.dispose()); this.mats.clear();
     this.r.shadowMap.enabled = !!q.shadow; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.needsUpdate = true; this.sun.castShadow = !!q.shadow;
     if (q.shadow) { const s = this.sun.shadow; s.map?.dispose(); s.map = null; s.mapSize.set(q.shadow, q.shadow); const e = this.shR = q.shadow > 2048 ? 42 : q.shadow > 1024 ? 32 : 24; Object.assign(s.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 220 }); s.camera.updateProjectionMatrix(); }
-    this.lightPool.forEach(l => this.scene.remove(l)); this.lightPool = Array.from({ length: q.lights }, () => { const l = new THREE.PointLight('#fff', 0, 10, 1.4); this.scene.add(l); return l; });
+    this.setLights();
     this.disposePost(); this.resize();
   }
+  // karanlık sahnelerde düşük kalitede bile en az 4 ışık yanar
+  setLights() { const n = Math.max(this.q.lights, this.env?.sky === 'dark' ? 4 : 0); while (this.lightPool.length > n) this.scene.remove(this.lightPool.pop()); while (this.lightPool.length < n) { const l = new THREE.PointLight('#fff', 0, 10, 1.4); l.userData.k = 0; this.scene.add(l); this.lightPool.push(l); } }
+  // el feneri: kameranın gösterdiği yeri aydınlatır
+  torch(on) { if (on && !this.spot) { const s = this.spot = new THREE.SpotLight('#fff3d6', 0, 26, .5, .55, 1.1); this.scene.add(s, s.target); } if (!on && this.spot) { this.scene.remove(this.spot, this.spot.target); this.spot.shadow?.map?.dispose(); this.spot.dispose(); this.spot = null; } if (this.spot) { const sh = this.q.shadow >= 2048; this.spot.castShadow = sh; if (sh) { this.spot.shadow.mapSize.set(1024, 1024); this.spot.shadow.bias = -.002; this.spot.shadow.camera.near = .3; } } }
   disposePost() { if (this.comp) { this.comp.passes.forEach(p => p.dispose?.()); this.comp.dispose(); this.comp = null; } }
   resize() {
     const c = this.r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, q = this.q;
@@ -135,20 +140,22 @@ export class Stage {
     this.sun.position.copy(this.sun.target.position).addScaledVector(this.skyU.sunD.value, 100);
     this.clouds.children.forEach(c => { c.position.x += dt * c.userData.v; if (c.position.x > cam.position.x + 260) c.position.x -= 520; });
     if (this.grassU) this.grassU.cam.value.copy(this.grassAt || cam.position);
-    this.updateLamps(); this.underwater();
+    this.updateLamps(); this.underwater(); if (this.roofs) for (const g of this.roofs) { if (!g.parent) { this.roofs.delete(g); continue; } const v = !!this.playing || cam.position.y < g.position.y + g.userData.topY * g.scale.y; g.userData.top.forEach(m => m.visible = v); } // editörde yukarıdan bakınca tavan açılır
     if (this.q.shadow && (this.fr = (this.fr || 0) + 1) % (this.shEvery || 1) === 0) this.r.shadowMap.needsUpdate = true; // editörde gölge seyrek yenilenir
     if (this.q.bloom) { if (!this.comp) this.makePost(); this.comp.render(dt); } else this.r.render(this.scene, cam);
   }
   // kamera suya girince sis ve renkler su altına döner
   underwater() {
-    const e = this.env, u = !!(e?.water && this.sea.parent && this.camera.position.y < e.waterY - .02 && (!e.under || this.playing)); if (u === !!this.under) return; this.under = u; const f = this.scene.fog; if (!f) return;
-    if (u) { this.dry = [f.color.clone(), f.near, f.far]; const c = new THREE.Color(e.waterColor).multiplyScalar(e.under ? .62 : .5); f.color.copy(c); f.near = 1; f.far = e.under ? 62 : 42; this.dry.push(this.sun.color.clone(), this.hemi.color.clone()); const w = new THREE.Color(e.waterColor).lerp(new THREE.Color('#ffffff'), .45); this.sun.color.multiply(w); this.hemi.color.lerp(w, .8); this.scene.background = c; this.sky.visible = false; this.clouds.visible = false; }
+    const e = this.env, u = !!(e?.water && this.sea.parent && this.camera.position.y < e.waterY - .02 && (!e.under || this.playing) || this.playing && this.pool > this.camera.position.y + .02); if (u === !!this.under) return; this.under = u; const f = this.scene.fog; if (!f) return;
+    if (u) { this.dry = [f.color.clone(), f.near, f.far]; const wc = e.water ? e.waterColor : this.waterU.col.value, c = new THREE.Color(wc).multiplyScalar(e.under ? .62 : .5); f.color.copy(c); f.near = this.pool != null ? 0 : 1; f.far = this.pool != null ? 20 : e.under ? 62 : 42; this.dry.push(this.sun.color.clone(), this.hemi.color.clone()); const w = new THREE.Color(wc).lerp(new THREE.Color('#ffffff'), .45); this.sun.color.multiply(w); this.hemi.color.lerp(w, .8); this.scene.background = c; this.sky.visible = false; this.clouds.visible = false; }
     else { f.color.copy(this.dry[0]); f.near = this.dry[1]; f.far = this.dry[2]; this.sun.color.copy(this.dry[3]); this.hemi.color.copy(this.dry[4]); this.scene.background = null; this.sky.visible = this.clouds.visible = true; }
   }
   updateLamps() {
     if (!this.lightPool.length) return; const p = new THREE.Vector3();
-    const L = this.lamps.filter(l => l.parent && l.userData.o && isShown(l)).map(l => ({ l, d: l.getWorldPosition(p).distanceToSquared(this.focus) })).sort((a, b) => a.d - b.d);
-    this.lightPool.forEach((q, i) => { const e = L[i]; if (!e) { q.intensity = 0; return; } const o = e.l.userData.o; e.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); q.distance = o.dist || 9; q.intensity = (o.power ?? .8) * 14; if (LAMPS[o.type]) q.position.y += LAMPS[o.type] * e.l.scale.y; });
+    const L = this.lamps.filter(l => l.parent && l.userData.o && !l.userData.off && !this.lightsOff && isShown(l)).map(l => ({ l, d: l.getWorldPosition(p).distanceToSquared(this.focus) })).sort((a, b) => a.d - b.d).slice(0, this.lightPool.length), keep = new Set(L.map(e => e.l)), busy = new Set();
+    // her yuva kendi lambasını tutar; yeni lamba yumuşakça yanar, uzaklaşan söner
+    for (const q of this.lightPool) { const u = q.userData; if (u.l && !keep.has(u.l)) { u.k = u.l.userData.off ? 0 : Math.max(0, u.k - .08); if (!u.k) u.l = null; } if (u.l) busy.add(u.l); }
+    for (const q of this.lightPool) { const u = q.userData; if (!u.l) { u.l = L.find(e => !busy.has(e.l))?.l || null; if (u.l) { busy.add(u.l); u.k = this.playing ? 0 : 1; } } if (!u.l) { q.intensity = 0; continue; } const o = u.l.userData.o; if (keep.has(u.l)) u.k = Math.min(1, u.k + .12); u.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); q.distance = o.dist || 9; q.intensity = (o.power ?? .8) * 14 * u.k * (o.flick && this.playing ? flick(this.time.value, q.position.x + q.position.z * 3) : 1); if (LAMPS[o.type]) q.position.y += LAMPS[o.type] * u.l.scale.y; }
   }
 
   // ---------- malzeme
@@ -156,11 +163,11 @@ export class Stage {
     let t = this.tex.get(name); if (!t) { t = new THREE.TextureLoader().load(this.host.url(this.pid, name)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; this.tex.set(name, t); } return t;
   }
   mat(o = {}) {
-    const k = [o.tex || '', o.rep || 1, o.rough ?? .75, o.metal || 0, o.emis || 0, o.alpha ?? 1].join('|'); let m = this.mats.get(k); if (m) return m;
+    const k = [o.pat || '', o.tex || '', o.rep || 1, o.rough ?? .75, o.metal || 0, o.emis || 0, o.alpha ?? 1].join('|'); let m = this.mats.get(k); if (m) return m;
     const c = { vertexColors: true, transparent: (o.alpha ?? 1) < 1, opacity: o.alpha ?? 1 };
     if (o.tex) { c.map = this.texture(o.tex); if ((o.rep || 1) !== 1) { c.map = c.map.clone(); c.map.repeat.set(o.rep, o.rep); } }
     m = this.q.std ? new THREE.MeshStandardMaterial({ ...c, roughness: o.rough ?? .75, metalness: o.metal || 0 }) : new THREE.MeshLambertMaterial(c);
-    if (o.emis) { const e = o.emis; m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${(+e).toFixed(2)};`); }; m.customProgramCacheKey = () => 'e' + e; }
+    if (o.emis || o.pat) { const e = o.emis || 0, pt = o.pat && patTexture(o.pat); m.onBeforeCompile = s => { if (pt) { s.uniforms.pTex = { value: pt }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPp,vPn;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvPp=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz))*position*${(1 / (PAT_M[o.pat] || 1)).toFixed(4)};vPn=objectNormal;`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPp,vPn;uniform sampler2D pTex;').replace('#include <color_fragment>', '#include <color_fragment>\nvec3 pa=abs(vPn);vec2 pu=pa.y>max(pa.x,pa.z)?vPp.xz:pa.x>pa.z?vPp.zy:vPp.xy;diffuseColor.rgb*=texture2D(pTex,pu).rgb*1.12;'); } s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${(+e).toFixed(2)};`); }; m.customProgramCacheKey = () => 'e' + e + (o.pat || ''); }
     this.mats.set(k, m); return m;
   }
   terrainMat() {
@@ -180,12 +187,12 @@ export class Stage {
     U.top.value.set(top); U.bot.value.set(bot); U.sunC.value.set(sunC); U.stars.value = e.sky === 'night' ? 1 : ['space', 'galaxy'].includes(e.sky) ? 1.6 : ['aurora', 'spooky'].includes(e.sky) ? .7 : 0;
     const el = Math.max(4, e.time) * D, az = e.angle * D; U.sunD.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     this.sun.color.set(sunC); this.sun.intensity = 2.7 * pow * e.sun; this.hemi.color.set(bot).lerp(new THREE.Color('#ffffff'), .45); this.hemi.groundColor.set(bot).multiplyScalar(.55).lerp(new THREE.Color('#8a7a60'), .4);
-    this.hemi.intensity = (q.env ? 1.15 : 1.75) * e.amb * (.45 + pow * .55);
-    const far = q.far * (1.35 - e.fog * .95), near = far * (.55 - e.fog * .5); this.scene.fog = new THREE.Fog(bot, near, far); this.camera.far = Math.max(q.far, 300) * 1.3; this.camera.updateProjectionMatrix(); this.waterU.fogR.value.set(near, far);
+    const dark = e.sky === 'dark'; this.setLights(); this.hemi.intensity = (q.env ? 1.15 : 1.75) * e.amb * (dark ? this.playing ? .2 : 1.7 : .45 + pow * .55); this.sun.castShadow = !!q.shadow && !(dark && this.playing);
+    let far = q.far * (1.35 - e.fog * .95), near = far * (.55 - e.fog * .5); if (dark && !this.playing) { near = 200; far = 400; } if (dark && this.playing) { far = Math.min(far, 62 - e.fog * 36); near = far * .12; } this.scene.fog = new THREE.Fog(bot, near, far); this.camera.far = Math.max(q.far, 300) * 1.3; this.camera.updateProjectionMatrix(); this.waterU.fogR.value.set(near, far);
     this.sea.visible = e.water && (!e.under || !!this.playing); this.sea.position.y = e.waterY; this.waterU.col.value.set(e.waterColor);
-    this.clouds.clear(); if (e.clouds && !['space', 'galaxy'].includes(e.sky)) { const R = rng(5), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(bot).lerp(new THREE.Color('#fff'), e.sky === 'night' ? .08 : .75), fog: false, transparent: true, opacity: .88 }), g = propGeometry('cloud'); for (let i = 0; i < 16; i++) { const c = new THREE.Mesh(g, m); const s = 7 + R() * 12; c.scale.set(s, s * .55, s * .7); c.position.set((R() - .5) * 520, 62 + R() * 45, (R() - .5) * 520); c.userData.v = .6 + R(); this.clouds.add(c); } }
+    this.clouds.clear(); if (e.clouds && !['space', 'galaxy', 'dark'].includes(e.sky)) { const R = rng(5), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(bot).lerp(new THREE.Color('#fff'), e.sky === 'night' ? .08 : .75), fog: false, transparent: true, opacity: .88 }), g = propGeometry('cloud'); for (let i = 0; i < 16; i++) { const c = new THREE.Mesh(g, m); const s = 7 + R() * 12; c.scale.set(s, s * .55, s * .7); c.position.set((R() - .5) * 520, 62 + R() * 45, (R() - .5) * 520); c.userData.v = .6 + R(); this.clouds.add(c); } }
     this.scene.environment?.dispose?.(); this.scene.environment = null;
-    if (q.env) { const p = new THREE.PMREMGenerator(this.r), s = new THREE.Scene(), k = this.sky.clone(); k.material = this.sky.material.clone(); k.material.uniforms = { ...U, sunC: { value: new THREE.Color(0) } }; k.material.toneMapped = false; k.position.set(0, 0, 0); k.scale.setScalar(10); s.add(k); this.scene.environment = p.fromScene(s, .03, .1, 100).texture; this.scene.environmentIntensity = .4 * e.amb * (.4 + pow * .6); k.material.dispose(); p.dispose(); }
+    if (q.env) { const p = new THREE.PMREMGenerator(this.r), s = new THREE.Scene(), k = this.sky.clone(); k.material = this.sky.material.clone(); k.material.uniforms = { ...U, sunC: { value: new THREE.Color(0) } }; k.material.toneMapped = false; k.position.set(0, 0, 0); k.scale.setScalar(10); s.add(k); this.scene.environment = p.fromScene(s, .03, .1, 100).texture; this.scene.environmentIntensity = .4 * e.amb * (dark ? .15 : .4 + pow * .6); k.material.dispose(); p.dispose(); }
   }
 
   // ---------- nesneler
@@ -236,8 +243,9 @@ export class Stage {
   buildObject(o) {
     const r = new THREE.Group(); r.userData.o = o; r.name = o.name; this.setTRS(r, o); const cast = m => { m.castShadow = !!this.q.shadow && !o.noShadow; m.receiveShadow = true; return m; };
     if (o.type === 'terrain') { const t = r.userData.t = unpackTerrain(o.terrain), m = new THREE.Mesh(terrainGeometry(t), this.terrainMat()); m.userData.own = true; m.receiveShadow = true; m.castShadow = !!this.q.shadow; r.add(m); this.killGrass(); if (this.env.grass !== false) this.makeGrass(t, r); }
-    else if (o.type === 'pond') { this.waterU.col.value.set(this.env.water ? this.env.waterColor : o.color); const m = new THREE.Mesh(POND, this.waterMat); r.add(m); }
-    else if (isProp(o.type)) { r.add(cast(new THREE.Mesh(propGeometry(o.type, o.color), this.mat(GLOW[o.type] && !o.emis ? { ...o, emis: GLOW[o.type] } : o)))); if (LAMPS[o.type]) this.lamps.push(r); }
+    else if (o.type === 'map') { const top = []; for (const x of mapGeometries(o.map)) { const sp = { pat: x.pat, rough: .85 }, m = cast(new THREE.Mesh(x.g, this.mat(sp))); m.userData.own = true; m.userData.spec = null; m.userData.mapSpec = sp; if (x.top) { m.userData.top = true; top.push(m); const rc = m.raycast; m.raycast = function (...a) { if (this.visible) rc.apply(this, a); }; } r.add(m); } r.userData.top = top; r.userData.topY = o.map.h; (this.roofs ||= new Set()).add(r); }
+    else if (o.type === 'pond') { this.waterU.col.value.set(this.env.water ? this.env.waterColor : o.color).multiplyScalar(this.env.sky === 'dark' && this.playing ? .3 : 1); const m = new THREE.Mesh(POND, this.waterMat); r.add(m); }
+    else if (isProp(o.type)) { r.add(cast(new THREE.Mesh(propGeometry(o.type, o.color), this.mat(o.type === 'zone' ? { alpha: .3, emis: .5 } : GLOW[o.type] && !o.emis ? { ...o, emis: GLOW[o.type] } : o)))); if (LAMPS[o.type]) this.lamps.push(r); }
     else if (isRig(o.type)) { const g = makeRig(o.type, o.color, this.mat(o), o.look); g.traverse(m => m.isMesh && cast(m)); r.add(g); r.userData.rigRoot = g; }
     else if (o.type === 'light') this.lamps.push(r);
     else if (o.type === 'glb') r.userData.ready = this.glb(o.file).then(g => {
@@ -245,6 +253,8 @@ export class Stage {
       if (g.animations.length) { const mx = r.userData.mixer = new THREE.AnimationMixer(c); r.userData.clips = g.animations; const a = g.animations.find(a => a.name === o.anim) || g.animations.find(a => /idle/i.test(a.name)) || g.animations[0]; r.userData.act = mx.clipAction(a); r.userData.act.play(); }
       r.updateMatrixWorld(true); this.onAsync?.(o, r);
     }).catch(e => { console.error('Model açılamadı: ' + o.file, e); });
+    const lamp = lampOf(o); if (lamp) { const sp = { emis: 1.1 }, m = new THREE.Mesh(propGeometry('sphere', lamp[0]), this.mat(sp)); m.position.fromArray(lamp[1]); m.scale.setScalar(.13); m.userData.mapSpec = sp; r.add(m); r.userData.sig = m; }
+    if (o.type === 'zone') r.traverse(m => { if (m.isMesh) { m.visible = !this.playing; m.castShadow = false; } });
     return r;
   }
   glb(name) { let p = this.glbs.get(name); if (!p) { p = new GLTFLoader().loadAsync(this.host.url(this.pid, name)); this.glbs.set(name, p); } return p; }
@@ -280,3 +290,4 @@ export class Stage {
 const POND = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 function isShown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 export { MODEL_COLORS };
+const flick = (t, s) => { const a = Math.sin(t * 13 + s) * Math.sin(t * 7.3 + s * 2) + Math.sin(t * 31 + s) * .3, b = Math.sin(t * .9 + s); return b > .55 && a > .1 ? .12 : a < -.75 ? .45 : 1; };

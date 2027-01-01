@@ -1,4 +1,5 @@
 const I = {
+  power: '<path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/>', torch: '<path d="M7 3h10l-1 5-2 3v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-9L8 8zM7 7h10M12 13v2"/>', run: '<circle cx="14.5" cy="4.5" r="2"/><path d="M6 10l4-2.5 4 2 1 3 4 1M12 9l-2 5 3 3-1 5M10 14l-2 3H4"/>', crouch: '<path d="M12 4v9M8 9.5l4 4 4-4M5 19h14"/>', grabL: '<path d="M3 12h7M10 7.5c5-3 9-2 10 0l-5 1M10 16.5c5 3 9 2 10 0l-5-1M10 7.5v9M15 12h6"/>', wall: '<path d="M4 5h16v14H4zM4 9.7h16M4 14.3h16M10 5v4.7M15 9.700v4.600M9 14.300V19"/>', doori: '<path d="M6 21V3h12v18M3 21h18M14.500 12h.010"/>',
   tree: '<path d="M12 21v-6M12 3a5 5 0 0 0-4.5 7A4 4 0 0 0 9 15h6a4 4 0 0 0 1.5-5A5 5 0 0 0 12 3z"/>',
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="3.4"/>',
   undo: '<path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/>', redo: '<path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/>',

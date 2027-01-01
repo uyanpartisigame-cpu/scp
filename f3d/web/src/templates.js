@@ -3,6 +3,8 @@ import { makeObject, newProject, newScene } from './schema.js';
 import { newTerrain, packTerrain, terrainHeight } from './stage.js';
 import { rng } from './models.js';
 import { makeWorld } from './world.js';
+import { house, school, maze, waterpark } from './maps.js';
+import { factory, horrorBlank } from './factory.js';
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const hill = (x, z, cx, cz, r, h) => h * ss(r, r * .35, Math.hypot(x - cx, z - cz));
 const wav = (x, z) => Math.sin(x * .11 + 1) * Math.cos(z * .13) + .5 * Math.sin(x * .23 - z * .19);
@@ -65,6 +67,13 @@ function blank() {
 }
 export const TEMPLATES = [
   ['adventure', 'Ayı Macerası', 'Ada, düşmanlar, altınlar ve iki bölüm', () => [island(), sky()], ['bear', '#3d9be0', '#7fd05a']],
+  ['factory', 'Oyuncak Fabrikası', 'Korku: canavardan saklan, elektriği aç, kaç', () => [factory()], ['grin', '#0d0b16', '#5a2f4f']],
+  ['house', 'Perili Ev', 'Korku: gözünü gölgeden ayırma, yüz, anahtarı al', () => [house()], ['stalker', '#0d0b16', '#3a4a6b']],
+  ['school', 'Gece Okulu', 'Korku: üç düğmeyi bul, palyaçodan kaç', () => [school()], ['clown', '#101a2b', '#3f7a6b']],
+  ['maze', 'Labirent', 'Korku: karanlık yollar, üç sigorta', () => [maze()], ['grin', '#121a16', '#8f3a3a']],
+  ['waterpark', 'Su Parkı', 'Havuzlar, kaydıraklar ve dalış', () => [waterpark()], ['turtle', '#35c4f0', '#ffe08a']],
+  ['isles', 'Korsan Adaları', 'Adadan adaya yüz, sandıkları aç', () => [makeWorld({ theme: 'isles', size: 150, hills: .4, trees: .6, houses: 3, coins: 35, foes: 7, sea: true, hero: 'hero:pirate', seed: 21 }, 'Korsan Adaları')], ['sailboat', '#35a3e0', '#ffe2a0']],
+  ['horror', 'Boş korku oyunu', 'Haritanı çiz, canavarını koy', () => [horrorBlank()], ['clown', '#16121f', '#7a2f35']],
   ['sky', 'Gökyüzü Parkuru', 'Zıplama, hareketli zemin, anahtar ve kapı', () => [sky()], ['star', '#b39af5', '#ffd0e8']],
   ['race', 'Araba Dünyası', 'Pist, rampalar ve fizik', () => [race()], ['car', '#5a4fa5', '#ffae78']],
   ['ocean', 'Deniz Macerası', 'Yunuslar, balıklar ve su altı', () => [makeWorld({ theme: 'tropic', size: 130, hills: .35, trees: .6, houses: 4, coins: 30, foes: 4, sea: true, hero: 'bear', seed: 41 }, 'Tropik Ada'), makeWorld({ theme: 'under', size: 110, hills: .4, trees: .7, houses: 0, coins: 25, foes: 4, sea: false, hero: 'hero:penguin', seed: 12 }, 'Su Altı')], ['dolphin', '#4fb4e8', '#1f7fc0']],

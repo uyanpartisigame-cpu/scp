@@ -29,6 +29,16 @@ APK yapma ve imzalama kodu üst klasördeki `scp` ile ortaktır (`ApkBuilder`, `
 - **Windows ve Linux ZIP'i:** `oyun.html` tek başına çalışır (tarayıcı motoru, internet gerekmez); `OYNA-Windows.bat` ve `oyna-linux.sh` kendi penceresinde açar. `f3d-proje/` klasörü sayesinde aynı ZIP F3D'de yeniden düzenlenir.
 - **ZIP aç:** F3D ZIP'leri düzenlenir; `index.html` içeren web oyunları (Godot Web çıktısı dahil) `WebGameActivity` içinde, F3D köprüsü olmadan ve her biri kendi adresinde oynatılır.
 
+## Korku oyunları ve kat planı
+- `web/src/plan.js`: kat planı verisi (`o.map`: hücreler, oda stilleri, kenar boşlukları), duvar geometrisi, çarpışma kutuları ve kaplama desenleri. `planner.js`: parmakla çizme ekranı.
+- `web/src/horror.js`: el feneri, uzanan eller, kapılar, saklanma, yakalanma ve canavar. `Nav` yürünebilir kareleri fizikten çıkarır, canavar akış haritasıyla yol bulur.
+- **Renk hatları** (`LINES`, `schema.js`): aynı renkteki bütün düğmeler ve elektrik alıcıları açılınca o renkteki kapı, ışık ve canavar çalışır.
+- `web/src/spooky.js`: korku eşyaları ve canavarlar. `factory.js`: "Oyuncak Fabrikası" örneği.
+
+## Sular ve haritalar
+- `web/src/water.js`: `waterAt` bir noktadaki suyu bulur (deniz ya da Su nesnesi). Oyun başlarken Su nesnesinin altındaki arazi oyunun kopyasında kazılır, kayıtlı sahne değişmez. Deniz dibi arazinin dışında da sürer.
+- `web/src/maps.js`: Perili Ev, Gece Okulu, Labirent, Su Parkı. Dünya temaları `world.js` içinde.
+
 ## Çarpışma şekilleri
 Hazır eşyalar üçgen ağı yerine parça parça kutu, silindir ve dışbükey şekil kullanır (`compound`, `game.js`). Yeni eşya eklerken `P(...)` parçaları bu şekle kendiliğinden çevrilir.
 

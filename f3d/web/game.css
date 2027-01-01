@@ -24,3 +24,14 @@ button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer;bo
 
 .lefty .stick:not(.on){left:auto;right:max(34px,calc(env(safe-area-inset-right) + 20px))}.lefty .pads{right:auto;left:max(20px,env(safe-area-inset-left));transform:scaleX(-1)}.lefty .pad svg{transform:scaleX(-1)}.lefty .pad.down svg{transform:scale(-1)}
 .pc .stick,.pc .pads{display:none}
+
+/* korku oyunu */
+.task{position:absolute;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);font-weight:700;font-size:15px;text-shadow:0 1px 4px #000;max-width:46%;text-align:center}.task:not(:empty)::before{content:"Görev: ";color:#ffc52e}
+.cross{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-4px;border-radius:50%;background:#ffffffb0;box-shadow:0 0 3px #000;transition:.12s}.cross.on{width:22px;height:22px;margin:-11px;background:none;border:3px solid #ffc52e}
+.lab{position:absolute;left:50%;top:calc(50% + 26px);transform:translateX(-50%);background:#10141dbf;border-radius:10px;padding:5px 12px;font-weight:700;opacity:0;white-space:nowrap}.lab.on{opacity:1}
+.bar[hidden]{display:none}#ui .bar{position:absolute;left:50%;bottom:16px;width:170px;height:8px;margin-left:-85px;border-radius:5px;background:linear-gradient(var(--c),var(--c)) 0/var(--w) 100% no-repeat #0008;border:0;padding:0}
+.paper{position:absolute;inset:0;background:#0009;display:grid;place-items:center;align-content:center;gap:10px;pointer-events:auto;z-index:4;padding:20px}.paper div{background:#f4ead0;color:#33261a;font:600 17px/1.5 Georgia,"Noto Serif",serif;white-space:pre-wrap;padding:22px 26px;width:min(430px,80vw);max-height:72vh;overflow:auto;touch-action:pan-y;transform:rotate(-.6deg);box-shadow:0 12px 40px #000}.paper.tp div{background:#15181e;color:#8dffb0;font-family:monospace;border-radius:10px;transform:none}.paper i{color:#fffb;font-style:normal;font-size:13px}
+#ui::before{content:"";position:absolute;inset:0;background:#000;opacity:0;transition:opacity .25s;z-index:3}#ui.black::before{opacity:1}#ui.hid{background:repeating-linear-gradient(#000 0 9vh,#0000 9vh 13vh,#000 13vh 15vh) 50% 40%/100% 62% no-repeat,linear-gradient(#000 9%,#0000 9% 71%,#000 71%)}
+.ky{color:var(--k)}.cnt .ky svg{color:var(--k)}.pad.run{right:98px;bottom:88px;width:56px;height:56px}.pad.crouch{right:164px;bottom:70px;width:52px;height:52px}.pad.light{right:22px;bottom:178px;width:50px;height:50px}.pad.act{border-color:#ffc52e;color:#ffc52e}
+.pad.handL{right:172px;bottom:2px;background:#0f8f83d9}.pad.handR{right:98px;bottom:2px;background:#d9660fd9}.pad.handR svg{transform:scaleX(-1)}.pads:has(.handL) .crouch{right:166px;bottom:78px}
+#ui.boo .g-in,#ui.boo .hud,#ui.boo .g-top,#ui.boo .toast,#ui.boo .task{visibility:hidden}

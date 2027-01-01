@@ -5,6 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { moreProps, MORE_COLORS } from './props.js';
 import { heroParts } from './hero.js';
+import { spookyProps, SPOOKY_COLORS, monsterParts, MON_COLORS } from './spooky.js';
 import { animalParts, animateAnimal, ANIMAL_COLORS } from './animals.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -121,7 +122,8 @@ const half = (r, d = 16) => new THREE.SphereGeometry(r, S(d), S(d * .4), 0, Math
 // ince parçaların köşesi zaten görünmez: daha az üçgen
 const thin = (x, y, z, r) => { const m = Math.min(x, y, z); return m < .075 ? new THREE.BoxGeometry(x, y, z) : col || m > .3 ? rb(x, y, z, r) : new RoundedBoxGeometry(x, y, z, 1, Math.min(r ?? .08, m / 2.01)); };
 const KIT = { P, join, sph, cyl, cap, tor, rb: thin, cone, blob, shape, shade, lathe, half, disc, oct, star5 };
-Object.assign(R, moreProps(KIT));
+export { KIT };
+Object.assign(R, moreProps(KIT), spookyProps(KIT), { zone: c => join([P(new THREE.BoxGeometry(1, 1, 1), c)]) });
 // fizik için sade şekil: yuvarlak köşeler, kapı kolu, pencere gibi ayrıntılar atılır (yakınında kasmanın nedeni bunlardı)
 const FINE = new Set(['cylinder', 'cone', 'torus', 'dome', 'tube', 'capsule', 'sphere', 'platform', 'island', 'arch', 'road', 'pipe']), solids = new Map();
 // [{ src, m, geometri }] : fizik motoru kutu ve silindiri olduğu gibi kullanır, en hızlısı budur
@@ -129,6 +131,8 @@ export function solidParts(kind) { let g = solids.get(kind); if (!g) { col = FIN
 function star5(o, i) { const a = []; for (let k = 0; k < 10; k++) { const t = k * Math.PI / 5 + Math.PI / 2, r = k % 2 ? i : o; a.push([Math.cos(t) * r, Math.sin(t) * r]); } return a; }
 
 export const MODEL_COLORS = { box: '#7fa7d9', rbox: '#e39a5c', sphere: '#e5695f', cylinder: '#69b8a6', cone: '#e8b44c', capsule: '#a98bd8', torus: '#e98bb0', dome: '#7fa7d9', ramp: '#c9a77a', stairs: '#c4b8a4', arch: '#d8c3a0', tube: '#57a862', tree: '#5fae4a', pine: '#3f8a55', palm: '#5cae4b', bush: '#58a548', rock: '#a39c92', cliff: '#a8937c', flower: '#ff8fb8', mushroom: '#e2513f', cloud: '#ffffff', log: '#7d5638', cactus: '#4f9d58', house: '#d9604a', tower: '#4f7fc4', fence: '#b98a5a', bridge: '#b07d4e', sign: '#c89560', crate: '#c08a50', barrel: '#a86a3c', lamp: '#ffe9a8', platform: '#74bd57', island: '#74bd57', coin: '#ffc52e', gem: '#3fc6e8', star: '#ffd23c', heart: '#ff4d6a', key: '#ffc52e', flag: '#f0563f', spring: '#f0563f', spikes: '#a9b2c0', portal: '#8a5cf0', bear: '#a8683a', cat: '#8d93a3', bunny: '#e9ddd0', robot: '#7fb0c8', slime: '#6fce5a', bee: '#ffc52e', car: '#e2483d', racecar: '#ff9a2e', truck: '#4f7fc4', hero: '#a8683a', ...MORE_COLORS, ...ANIMAL_COLORS };
+Object.assign(MODEL_COLORS, SPOOKY_COLORS, MON_COLORS, { zone: '#5dff9a' });
+export const isMonster = k => k in MON_COLORS;
 export const isProp = k => k in R;
 export function propGeometry(kind, color) {
   color = color || MODEL_COLORS[kind]; const key = kind + color;
@@ -187,9 +191,9 @@ export const CARS = ['car', 'racecar', 'truck'];
 export const CRITTERS = ['bear', 'cat', 'bunny', 'robot', 'hero'];
 export const isAnimal = k => k in ANIMAL_COLORS;
 function hero(look, mat) { const { L, ...parts } = heroParts(look, KIT), g = group(parts, mat, { body: [0, .3, 0], head: [0, .85, 0], armL: [-.31, .78, 0], armR: [.31, .78, 0], legL: [-.17, .36, 0], legR: [.17, .36, 0] }); g.userData.rig.head.scale.setScalar(L.head); g.scale.set(L.wide, L.tall, L.wide); return g; }
-export const isRig = k => CRITTERS.includes(k) || k === 'slime' || k === 'bee' || CARS.includes(k) || isAnimal(k);
+export const isRig = k => CRITTERS.includes(k) || k === 'slime' || k === 'bee' || CARS.includes(k) || isAnimal(k) || isMonster(k);
 export function makeRig(kind, color, mat, look) {
-  if (kind === 'hero') return hero(color ? { ...look, skin: color } : look, mat); if (isAnimal(kind)) return group(...((a) => [a[0], mat, a[1]])(animalParts(kind, color || MODEL_COLORS[kind], KIT)));
+  if (isMonster(kind)) return group(...((a) => [a[0], mat, a[1]])(monsterParts(kind, color || MON_COLORS[kind], KIT))); if (kind === 'hero') return hero(color ? { ...look, skin: color } : look, mat); if (isAnimal(kind)) return group(...((a) => [a[0], mat, a[1]])(animalParts(kind, color || MODEL_COLORS[kind], KIT)));
   const c = color || MODEL_COLORS[kind];
   return kind === 'slime' ? slime(c, mat) : kind === 'bee' ? bee(c, mat) : CARS.includes(kind) ? car(c, mat, kind) : critter(kind, c, mat);
 }
@@ -202,6 +206,8 @@ export function animateRig(root, kind, state, t, sp = 1, atk = 0) {
   const { body, head, armL, armR, legL, legR } = r, y = (m, d) => m.position.y = m.userData.rest.y + d;
   let la = 0, ra = 0, ll = 0, rl = 0, bx = 0, dy = 0, hz = 0, az = 0;
   if (state === 'run') { const w = t * (6 + sp * 7), a = .35 + sp * .75; ll = Math.sin(w) * a; rl = -ll; la = -ll * 1.1; ra = ll * 1.1; bx = sp * .16; dy = Math.abs(Math.cos(w)) * .07 * sp; hz = Math.sin(w) * .04; }
+  else if (state === 'chase') { const w = t * (7 + sp * 7), a = .95; ll = Math.sin(w) * a; rl = -ll; la = -1.5 + Math.sin(w) * .25; ra = -1.5 - Math.sin(w) * .25; bx = .28; dy = Math.abs(Math.cos(w)) * .08; hz = Math.sin(w * .5) * .22; }
+  else if (state === 'scare') { la = -2 + Math.sin(t * 40) * .12; ra = -2 - Math.sin(t * 37) * .12; az = .45; hz = Math.sin(t * 46) * .16; }
   else if (state === 'jump') { la = ra = -2.6; ll = .5; rl = -.35; az = .2; }
   else if (state === 'fall') { la = ra = -1.9; ll = .25; rl = -.25; az = .7 + Math.sin(t * 22) * .15; }
   else if (state === 'swim') { const w = t * 5.2; la = -w; ra = -w + Math.PI; ll = Math.sin(w * 2.2) * .42; rl = -ll; hz = Math.sin(w) * .16; } // serbest stil: kollar sırayla döner, ayaklar çırpar

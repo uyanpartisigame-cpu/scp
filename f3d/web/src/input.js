@@ -7,7 +7,7 @@ export class Input {
     layer.innerHTML = '<div class="stick"><i></i></div><div class="pads"></div>'; this.stick = layer.querySelector('.stick'); this.nub = this.stick.firstChild; this.pads = layer.querySelector('.pads');
     const P = this.ptr = new Map();
     on(view, 'pointerdown', e => {
-      e.preventDefault(); if (this.lock && e.pointerType === 'mouse') { if (document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } else if (e.button === 0) this.press('attack'); return; } const left = (this.lefty ? e.clientX > innerWidth * .58 : e.clientX < innerWidth * .42) && e.pointerType !== 'mouse'; try { view.setPointerCapture(e.pointerId); } catch { }
+      e.preventDefault(); if (this.lock && e.pointerType === 'mouse') { if (document.pointerLockElement !== view) { try { view.requestPointerLock()?.catch?.(() => { }); } catch { } } else if (e.button === 0) { this.press('attack'); this.press('handL'); } else if (e.button === 2) this.press('handR'); return; } const left = (this.lefty ? e.clientX > innerWidth * .58 : e.clientX < innerWidth * .42) && e.pointerType !== 'mouse'; try { view.setPointerCapture(e.pointerId); } catch { }
       if (left && ![...P.values()].some(p => p.stick)) { P.set(e.pointerId, { stick: 1, x: e.clientX, y: e.clientY }); this.stick.style.cssText = `left:${e.clientX}px;top:${e.clientY}px;bottom:auto`; this.stick.classList.add('on'); }
       else P.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
     });
@@ -16,16 +16,16 @@ export class Input {
       if (p.stick) { let dx = e.clientX - p.x, dy = e.clientY - p.y; const d = Math.hypot(dx, dy), R = 52; if (d > R) { dx *= R / d; dy *= R / d; } this.jx = dx / R; this.jy = -dy / R; this.nub.style.transform = `translate(${dx}px,${dy}px)`; }
       else { this.lookX += (e.clientX - p.x) * .0055 * this.sens; this.lookY += (e.clientY - p.y) * .0045 * this.sens; p.x = e.clientX; p.y = e.clientY; }
     });
-    const up = e => { if (this.lock && e.pointerType === 'mouse') this.down.delete('attack'); const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); if (p.stick) { this.jx = this.jy = 0; this.nub.style.transform = ''; this.stick.style.cssText = ''; this.stick.classList.remove('on'); } else if (e.type === 'pointerup' && performance.now() - p.t < 260 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12) this.tap = { x: e.clientX, y: e.clientY }; };
+    const up = e => { if (this.lock && e.pointerType === 'mouse') { this.down.delete('attack'); this.down.delete('handL'); this.down.delete('handR'); } const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); if (p.stick) { this.jx = this.jy = 0; this.nub.style.transform = ''; this.stick.style.cssText = ''; this.stick.classList.remove('on'); } else if (e.type === 'pointerup' && performance.now() - p.t < 260 && Math.hypot(p.x - p.sx, p.y - p.sy) < 12) this.tap = { x: e.clientX, y: e.clientY }; };
     on(view, 'pointerup', up); on(view, 'pointercancel', up);
-    const K = { Space: 'jump', KeyJ: 'attack', KeyF: 'attack', KeyE: 'use', KeyC: 'dive', ShiftLeft: 'dive' };
-    on(window, 'keydown', e => { if (e.target.matches?.('input,textarea')) return; if (!e.repeat) { this.keys.add(e.code); if (K[e.code]) this.press(K[e.code]); } if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
-    on(window, 'keyup', e => { this.keys.delete(e.code); if (K[e.code]) this.down.delete(K[e.code]); });
+    on(view, 'contextmenu', e => e.preventDefault()); const K = { Space: ['jump'], KeyJ: ['attack'], KeyF: ['attack', 'light'], KeyL: ['light'], KeyE: ['use'], KeyC: ['dive', 'crouch'], ControlLeft: ['crouch'], ShiftLeft: ['dive', 'run'], KeyQ: ['handL'], KeyR: ['handR'] };
+    on(window, 'keydown', e => { if (e.target.matches?.('input,textarea')) return; if (!e.repeat) { this.keys.add(e.code); K[e.code]?.forEach(n => this.press(n)); } if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
+    on(window, 'keyup', e => { this.keys.delete(e.code); K[e.code]?.forEach(n => this.down.delete(n)); });
     on(window, 'blur', () => { this.keys.clear(); this.down.clear(); });
   }
   press(n) { this.down.add(n); this.pressed.add(n); }
   setButtons(list) { // [[ad, ikon, sınıf]]
-    const k = list.map(b => b[0]).join(); if (k === this.bk) return; this.bk = k; this.pads.innerHTML = ''; this.down.clear();
+    list = list.filter((b, i) => list.findIndex(q => q[0] === b[0]) === i); const k = list.map(b => b[0] + b[2]).join(); if (k !== this.bk && this.bk && list.length === this.pads.children.length && list.every((b, i) => b[0] === this.bn[i])) { list.forEach((b, i) => this.pads.children[i].classList.toggle('act', / act$/.test(b[2] || ''))); this.bk = k; return; } if (k === this.bk) return; this.bk = k; this.bn = list.map(b => b[0]); this.pads.innerHTML = ''; this.down.clear();
     for (const [n, ic, cl] of list) { const b = document.createElement('div'); b.className = 'pad ' + (cl || n); b.innerHTML = icon(ic, 28); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch { } b.classList.add('on'); this.press(n); }); const u = () => { b.classList.remove('on'); this.down.delete(n); }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); this.pads.append(b); }
   }
   poll(dt) {

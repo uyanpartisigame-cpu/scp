@@ -168,13 +168,23 @@ public final class Bridge {
         });
     }
 
-    @JavascriptInterface public void exportPc(String id, String project) {
+    /** Oyunun kullandığı gerçekçi model ve dokular; liste satır satır gelir. */
+    private Map<String, byte[]> real(String files) throws IOException {
+        Map<String, byte[]> m = new java.util.LinkedHashMap<>();
+        for (String n : files.split("\n")) {
+            if (!n.matches("[a-z]+/[A-Za-z0-9_-]+\\.[a-z]+")) continue;
+            try (InputStream in = a.getAssets().open("app/real/" + n)) { m.put(n, Store.read(in, 20L << 20)); }
+        }
+        return m;
+    }
+
+    @JavascriptInterface public void exportPc(String id, String project, String files) {
         run(id, () -> {
             String name = new JSONObject(load(project)).optString("name", "Oyun"), js, css;
             try (InputStream t = a.getAssets().open("template.apk")) { js = Store.entry(t, "assets/app/player.js"); }
             try (InputStream t = a.getAssets().open("template.apk")) { css = Store.entry(t, "assets/app/style.css"); }
             File f = out(name + " PC", ".zip");
-            store.pcZip(project, name, js, css, f);
+            store.pcZip(project, name, js, css, real(files), f);
             return new JSONObject().put("file", f.getName()).put("size", f.length()).toString();
         });
     }
@@ -231,13 +241,14 @@ public final class Bridge {
         });
     }
 
-    @JavascriptInterface public void buildApk(String id, String project, String name, String icon) {
+    @JavascriptInterface public void buildApk(String id, String project, String name, String icon, String files) {
         run(id, () -> {
             File kd = new File(a.getFilesDir(), "keys");
             if (!Keys.exists(kd)) reply(id, "'p'", "İmza anahtarın oluşturuluyor (yalnızca ilk sefer)");
             Keys k = Keys.load(kd);
             reply(id, "'p'", "Oyun paketleniyor");
             Map<String, byte[]> m = store.gameAssets(project);
+            for (Map.Entry<String, byte[]> e : real(files).entrySet()) m.put("assets/app/real/" + e.getKey(), e.getValue());
             if (!icon.isEmpty()) m.put("res/drawable-xxxhdpi-v4/icon.png", Base64.decode(icon, 0));
             File f = out(name, ".apk");
             try (InputStream t = a.getAssets().open("template.apk")) {

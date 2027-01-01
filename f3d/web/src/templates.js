@@ -4,7 +4,7 @@ import { newTerrain, packTerrain, terrainHeight } from './stage.js';
 import { rng } from './models.js';
 import { makeWorld } from './world.js';
 import { house, school, maze, waterpark } from './maps.js';
-import { factory, horrorBlank } from './factory.js';
+import { newGame } from './newgame.js'; import { factory, horrorBlank } from './factory.js';
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const hill = (x, z, cx, cz, r, h) => h * ss(r, r * .35, Math.hypot(x - cx, z - cz));
 const wav = (x, z) => Math.sin(x * .11 + 1) * Math.cos(z * .13) + .5 * Math.sin(x * .23 - z * .19);
@@ -66,6 +66,8 @@ function blank() {
   const sc = newScene('Sahne 1'), t = newTerrain(60, 81, (x, z) => [k1(Math.max(0, hill(x, z, 14, -14, 14, 3))), 0]), { add } = kit(sc, t); add('bear', 'Ayı', [0, 0], { r: [0, 180, 0], comps: { player: {} } }); return sc;
 }
 export const TEMPLATES = [
+  ['battle', 'Son Kalan: Ada', 'Gerçekçi: paraşüt, silahlar, siper kurma, fırtına', () => newGame({ style: 'real', kind: 'battle', place: 'tropic', seed: 11, name: 'Ada' }).scenes, ['t-battle']],
+  ['outpost', 'Karakol Baskını', 'Gerçekçi: sonbahar ormanında nişancı görevi', () => newGame({ style: 'real', kind: 'shooter', place: 'autumn', seed: 5, name: 'Karakol' }).scenes, ['t-outpost']],
   ['adventure', 'Ayı Macerası', 'Ada, düşmanlar, altınlar ve iki bölüm', () => [island(), sky()], ['bear', '#3d9be0', '#7fd05a']],
   ['factory', 'Oyuncak Fabrikası', 'Korku: canavardan saklan, elektriği aç, kaç', () => [factory()], ['grin', '#0d0b16', '#5a2f4f']],
   ['house', 'Perili Ev', 'Korku: gözünü gölgeden ayırma, yüz, anahtarı al', () => [house()], ['stalker', '#0d0b16', '#3a4a6b']],

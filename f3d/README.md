@@ -39,6 +39,14 @@ APK yapma ve imzalama kodu üst klasördeki `scp` ile ortaktır (`ApkBuilder`, `
 - `web/src/water.js`: `waterAt` bir noktadaki suyu bulur (deniz ya da Su nesnesi). Oyun başlarken Su nesnesinin altındaki arazi oyunun kopyasında kazılır, kayıtlı sahne değişmez. Deniz dibi arazinin dışında da sürer.
 - `web/src/maps.js`: Perili Ev, Gece Okulu, Labirent, Su Parkı. Dünya temaları `world.js` içinde.
 
+## Görünüm tarzları ve gerçekçi oyunlar
+- Sahnenin tarzı `env.style` içinde durur: `real`, `flat`, `retro`; yoksa çizgi film (eski projeler aynı görünür).
+- `web/src/real.js`: doku dizisi, gerçekçi arazi, gökyüzü ve mesafeye göre sadeleşen ağaçlar. `houses.js`: binalar, yapı parçaları, arabalar. `guns.js`: silahlar.
+- `web/src/human.js`: boy, kilo, kas ve yaşa göre kurulan insan, pozlar ve silah tutma. `humandesign.js`: tasarlama ekranı.
+- `web/src/shooter.js`: nişan alma, askerler (`soldier`), yerdeki silahlar (`weapon`), yapı kurma, fırtına (`storm`), küçük harita.
+- `web/src/newgame.js`: Yeni oyun ekranının kurduğu sahneler; `realFiles` dışa aktarılan oyuna yalnızca kullanılan dosyaları seçer.
+- `web/real`: hazır veriler ve kaynakları (`LISANS.md`). `tools/assets.py`, `trees.cjs`, `rocks.cjs` bunları indirilen kaynak paketlerinden üretir. `tools/thumbs.cjs` küçük resimleri çizer. `assets.py model` kayaları sıkıştırılmış yazar; ardından `rocks.cjs` çalıştırılmalıdır.
+
 ## Çarpışma şekilleri
 Hazır eşyalar üçgen ağı yerine parça parça kutu, silindir ve dışbükey şekil kullanır (`compound`, `game.js`). Yeni eşya eklerken `P(...)` parçaları bu şekle kendiliğinden çevrilir.
 

@@ -86,7 +86,7 @@ public final class Store {
      * Bilgisayar paketi: her şeyi içinde olan tek bir oyun.html, Windows ve Linux başlatıcıları ve F3D'de yeniden açılabilen proje.
      * js ve css oyun şablonundan (template.apk) gelir.
      */
-    public void pcZip(String id, String name, String js, String css, File out) throws IOException {
+    public void pcZip(String id, String name, String js, String css, java.util.Map<String, byte[]> real, File out) throws IOException {
         File d = dir(id);
         String json = new String(Files.readAllBytes(new File(d, "project.json").toPath()), "UTF-8");
         String safe = name.replaceAll("[&<>\"']", "");
@@ -103,7 +103,15 @@ public final class Store {
                 write(z, "\"");
                 first = false;
             }
-            write(z, "}}</script><script>");
+            write(z, "}};window.F3D_REAL={");
+            first = true;
+            for (java.util.Map.Entry<String, byte[]> e : real.entrySet()) {
+                write(z, (first ? "" : ",") + quote(e.getKey()) + ":\"data:" + (e.getKey().endsWith(".webp") ? "image/webp" : "application/octet-stream") + ";base64,");
+                z.write(java.util.Base64.getEncoder().encode(e.getValue()));
+                write(z, "\"");
+                first = false;
+            }
+            write(z, "}</script><script>");
             write(z, js.replace("</script", "<\\/script").replace("<!--", "<\\!--"));
             write(z, "</script></body></html>");
             z.closeEntry();
@@ -111,7 +119,7 @@ public final class Store {
                     + "for %%P in (\"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe\" \"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe\" \"%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe\" \"%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe\") do if exist %%P (start \"\" %%P \"--app=file:///%F:\\=/%\" --start-maximized & exit /b)\r\n"
                     + "start \"\" \"%F%\"\r\n");
             text(z, "oyna-linux.sh", "#!/bin/sh\ncd \"$(dirname \"$0\")\" || exit 1\nF=\"$PWD/oyun.html\"\nfor b in google-chrome google-chrome-stable chromium chromium-browser microsoft-edge brave-browser; do\n  if command -v \"$b\" >/dev/null 2>&1; then exec \"$b\" \"--app=file://$F\" --start-maximized; fi\ndone\nexec xdg-open \"$F\"\n");
-            text(z, "BENIOKU.txt", name + "\r\n\r\nÖnce ZIP'in içindekileri bir klasöre çıkar.\r\nWindows: OYNA-Windows.bat dosyasına çift tıkla.\r\nLinux: oyun.html dosyasına çift tıkla ya da terminalde: sh oyna-linux.sh\r\n\r\nTuşlar\r\nW A S D: yürü ve sür\r\nBoşluk: zıpla, yüzeye çık\r\nFare: etrafına bak\r\nSol tık: vur\r\nE: konuş, arabaya bin\r\nC: dal\r\nG: tam ekran\r\nEsc: duraklat\r\n\r\nOyunu değiştirmek için bu ZIP'i telefondaki F3D ile aç.\r\n");
+            text(z, "BENIOKU.txt", name + "\r\n\r\nÖnce ZIP'in içindekileri bir klasöre çıkar.\r\nWindows: OYNA-Windows.bat dosyasına çift tıkla.\r\nLinux: oyun.html dosyasına çift tıkla ya da terminalde: sh oyna-linux.sh\r\n\r\nTuşlar\r\nW A S D: yürü ve sür\r\nBoşluk: zıpla, yüzeye çık\r\nFare: etrafına bak\r\nSol tık: vur\r\nE: konuş, arabaya bin\r\nC: dal\r\nNişancı oyunlarında sağ tık: nişan al, R: doldur, B: yapı kur, 1 2 3: silah değiştir\r\nG: tam ekran\r\nEsc: duraklat\r\n\r\nOyunu değiştirmek için bu ZIP'i telefondaki F3D ile aç.\r\n");
             project(z, d, "f3d-proje/");
         }
     }

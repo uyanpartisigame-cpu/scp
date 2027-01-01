@@ -1,4 +1,5 @@
 // Hazır modeller: hepsi kodla üretilen yumuşak hatlı 3D şekiller (kare/voksel değil).
+import { driveHuman } from './human.js';
 // Her model tek geometri + köşe rengi olduğu için telefonda tek çizim çağrısıdır.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -191,7 +192,7 @@ export const CARS = ['car', 'racecar', 'truck'];
 export const CRITTERS = ['bear', 'cat', 'bunny', 'robot', 'hero'];
 export const isAnimal = k => k in ANIMAL_COLORS;
 function hero(look, mat) { const { L, ...parts } = heroParts(look, KIT), g = group(parts, mat, { body: [0, .3, 0], head: [0, .85, 0], armL: [-.31, .78, 0], armR: [.31, .78, 0], legL: [-.17, .36, 0], legR: [.17, .36, 0] }); g.userData.rig.head.scale.setScalar(L.head); g.scale.set(L.wide, L.tall, L.wide); return g; }
-export const isRig = k => CRITTERS.includes(k) || k === 'slime' || k === 'bee' || CARS.includes(k) || isAnimal(k) || isMonster(k);
+export const isRig = k => k === 'human' || k === 'rcar' || CRITTERS.includes(k) || k === 'slime' || k === 'bee' || CARS.includes(k) || isAnimal(k) || isMonster(k);
 export function makeRig(kind, color, mat, look) {
   if (isMonster(kind)) return group(...((a) => [a[0], mat, a[1]])(monsterParts(kind, color || MON_COLORS[kind], KIT))); if (kind === 'hero') return hero(color ? { ...look, skin: color } : look, mat); if (isAnimal(kind)) return group(...((a) => [a[0], mat, a[1]])(animalParts(kind, color || MODEL_COLORS[kind], KIT)));
   const c = color || MODEL_COLORS[kind];
@@ -199,10 +200,10 @@ export function makeRig(kind, color, mat, look) {
 }
 // durum: idle | run | jump | fall | attack | swim ; sp: hız oranı 0..1
 export function animateRig(root, kind, state, t, sp = 1, atk = 0) {
-  const r = root.userData.rig; if (!r) return;
+  if (root.userData.human) return driveHuman(root, state, t, sp, atk); const r = root.userData.rig; if (!r) return;
   if (kind === 'slime') { const k = Math.sin(t * (sp > .05 ? 9 : 3)) * (sp > .05 ? .16 : .06); r.body.scale.set(1 - k * .6, 1 + k, 1 - k * .6); return; }
   if (kind === 'bee') { r.armL.rotation.z = Math.sin(t * 45) * .6; r.armR.rotation.z = -r.armL.rotation.z; r.body.position.y = Math.sin(t * 3) * .08; r.armL.position.y = r.armL.userData.rest.y + r.body.position.y; r.armR.position.y = r.armR.userData.rest.y + r.body.position.y; return; }
-  if (CARS.includes(kind)) return; if (isAnimal(kind)) return animateAnimal(r, kind, t, state === 'idle' ? 0 : sp);
+  if (CARS.includes(kind) || kind === 'rcar') return; if (isAnimal(kind)) return animateAnimal(r, kind, t, state === 'idle' ? 0 : sp);
   const { body, head, armL, armR, legL, legR } = r, y = (m, d) => m.position.y = m.userData.rest.y + d;
   let la = 0, ra = 0, ll = 0, rl = 0, bx = 0, dy = 0, hz = 0, az = 0;
   if (state === 'run') { const w = t * (6 + sp * 7), a = .35 + sp * .75; ll = Math.sin(w) * a; rl = -ll; la = -ll * 1.1; ra = ll * 1.1; bx = sp * .16; dy = Math.abs(Math.cos(w)) * .07 * sp; hz = Math.sin(w) * .04; }

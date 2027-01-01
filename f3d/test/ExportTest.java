@@ -7,7 +7,9 @@ import java.util.*;
 
 /** Telefondaki dışa aktarma yolunu masaüstünde dener: yedekle, geri yükle, APK yap. Kullanım: test/run.sh proje.json çıktı.apk */
 public class ExportTest {
+    static final Map<String, byte[]> REAL = new LinkedHashMap<>();
     public static void main(String[] a) throws Exception {
+        if (a.length > 2) for (String n : Files.readAllLines(Paths.get(a[2]))) REAL.put(n, Files.readAllBytes(Paths.get("web/real/" + n)));
         File tmp = Files.createTempDirectory("f3d").toFile();
         Store s = new Store(new File(tmp, "projects"));
         Store.write(new File(s.dir("p1"), "project.json"), Files.readAllBytes(Paths.get(a[0])));
@@ -25,7 +27,7 @@ public class ExportTest {
         for (String[] q : new String[][]{{"bilgisayar paketi", "p4"}}) {
             File pc = new File(a[1] + ".pc.zip");
             String T = "build/a/assets/template.apk";
-            s.pcZip("p1", "Ayı & <Macera>", Store.entry(new FileInputStream(T), "assets/app/player.js"), Store.entry(new FileInputStream(T), "assets/app/style.css"), pc);
+            s.pcZip("p1", "Ayı & <Macera>", Store.entry(new FileInputStream(T), "assets/app/player.js"), Store.entry(new FileInputStream(T), "assets/app/style.css"), REAL, pc);
             check(s.open(new FileInputStream(pc), q[1]).equals("f3d") && Arrays.equals(Files.readAllBytes(new File(s.dir(q[1]), "project.json").toPath()), Files.readAllBytes(Paths.get(a[0]))) && s.asset(q[1], f.getName()).length() == 3, q[0] + " yeniden açılır");
         }
         check(s.open(new FileInputStream(zip), "p5").equals("f3d"), "eski yedek açılır");
@@ -37,6 +39,7 @@ public class ExportTest {
         try { s.open(new ByteArrayInputStream(new byte[50]), "p9"); check(false, "bozuk zip"); } catch (IOException ok) { System.out.println("  geçti: " + ok.getMessage()); }
         check(!new File(tmp, "projects/p9.tmp").exists() && !new File(tmp, "projects/p9").exists(), "artık dosya kalmaz");
         Map<String, byte[]> m = s.gameAssets("p1");
+        for (Map.Entry<String, byte[]> e : REAL.entrySet()) m.put("assets/app/real/" + e.getKey(), e.getValue());
         m.put("res/drawable-xxxhdpi-v4/icon.png", Files.readAllBytes(Paths.get("android/template-res/drawable-xxxhdpi/icon.png")));
         Keys k = Keys.load(new File(tmp, "keys"));
         String pkg = ApkBuilder.packageFor("Ayı Macerası", k.shortId()).replace("com.scp.u", "com.f3d.u");

@@ -51,7 +51,7 @@ export const CEILED = new Set(['ceillamp', 'bulb']);
 
 // ---------- canavarlar: gövde, baş, kol, bacak parçaları
 export const MON_COLORS = { grin: '#6a3fa8', clown: '#e0453a', stalker: '#2f2b36' };
-export const MON_H = { grin: 2.05, clown: 1.95, stalker: 2.15 }; // yüzün yüksekliği
+export const MON_H = { human: 1.6, grin: 2.05, clown: 1.95, stalker: 2.15 }; // yüzün yüksekliği
 export function monsterParts(k, c, T) {
   const { P, sph, cyl, cap, tor, rb, cone, blob, half, shade } = T, PI = Math.PI, two = f => [-1, 1].flatMap(f), dk = shade(c, .6), lt = shade(c, 1.3);
   const teeth = (y, z, r, n, col = '#fdf8e6') => Array.from({ length: n }, (_, i) => { const a = (i / (n - 1) - .5) * 2.1; return [P(cone(.032, .12, 6), col, [Math.sin(a) * r, y + .055 - Math.cos(a) * .05, z + Math.cos(a) * r * .55], [PI, 0, 0]), P(cone(.03, .1, 6), col, [Math.sin(a) * r * .95, y - .12 - Math.cos(a) * .02, z + Math.cos(a) * r * .5])]; }).flat();

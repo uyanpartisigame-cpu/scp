@@ -1,5 +1,5 @@
 // Oyun motoru: fizik (Rapier), oyuncu, düşman, araba, davranışlar, kurallar, kod ve oyun içi arayüz.
-import * as THREE from 'three';
+import { wireOf } from './schema.js'; import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Input } from './input.js';
 import { sfx, music, stopMusic, setVol, suspend, resume } from './audio.js';
@@ -122,7 +122,7 @@ export class Game {
   // durağan nesneler toplu çizilir; hareket eden, kuralı ya da kodu olan nesneler ayrı kalır
   instance() {
     const code = this.sc.objects.map(o => o.script || '').join('\n'), busy = new Set(this.sc.objects.filter(o => Object.keys(o.comps).length || o.phys === 'dynamic').map(o => o.id));
-    this.stage.batchAll((o, r) => { const e = r.userData.e; return e && e.alive && !e.moving && !e.dyn && !o.hidden && !o.script && !o.ch && !o.rules.length && !busy.has(o.id) && !(o.parent && busy.has(o.parent)) && !code.includes(o.name); });
+    this.stage.batchAll((o, r) => { const e = r.userData.e; return e && e.alive && !e.moving && !e.dyn && !o.hidden && !o.script && !o.ch && !wireOf(o) && !o.rules.length && !busy.has(o.id) && !(o.parent && busy.has(o.parent)) && !code.includes(o.name); });
     for (const e of this.ents) { e.still = !e.moving && !e.dyn && !e.vc && !e.snd && e !== this.player && !Object.keys(e.comps).length && !e.o.rules.length && !e.o.script && !e.r.userData.rigRoot; if (e.still && !this.sc.objects.some(k => k.parent === e.id)) { e.r.updateMatrixWorld(true); e.r.traverse(m => { m.matrixAutoUpdate = false; }); } }
   }
   uninstance() { this.stage.unbatch(); }

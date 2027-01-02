@@ -18,7 +18,7 @@ export const QUALITY = {
   ultra: { label: 'En yüksek', px: 3, lod: 2, std: 1, shadow: 4096, far: 900, grass: 45000, gr: 55, lights: 8, parts: 1.5, env: 1, bloom: 1, ao: 1 },
 };
 // kendiliğinden parlayan ve çevresini aydınlatan eşyalar
-export const LAMPS = { lamp: 2.6, streetlight: 3.3, torch: 1.6, campfire: .8, jacko: .5, lighthouse: 5.4, ceillamp: -.35, bulb: -.8, walllamp: .05, monitor: .4, candle: .35 }, GLOW = { ceillamp: .8, bulb: .8, walllamp: .5, monitor: .35, candle: .5, powerbox: .1, lamp: .5, streetlight: .3, torch: .5, campfire: .5, jacko: .35, crystal: .3, crystaltree: .25, alientree: .2, lighthouse: .1 };
+export const LAMPS = { lamp: 2.6, streetlight: 3.3, torch: 1.6, campfire: .8, jacko: .5, lighthouse: 5.4, ceillamp: -.35, bulb: -.8, ebulb: -.95, ebulbbig: -1.45, walllamp: .05, monitor: .4, candle: .35 }, GLOW = { ceillamp: .8, bulb: .8, ebulb: 1.1, ebulbbig: 1.1, walllamp: .5, monitor: .35, candle: .5, powerbox: .1, lamp: .5, streetlight: .3, torch: .5, campfire: .5, jacko: .35, crystal: .3, crystaltree: .25, alientree: .2, lighthouse: .1 };
 export const LEVELS = Object.keys(QUALITY);
 import { mapGeometries, patTexture, PAT_M } from './plan.js';
 import { STYLES, SURFACES, loadTextures, kindOf, patLayer, realSurface, realTerrain, paintAttr, retroShader, bakeSky, realSky, Forest, TREES, AS_TREE, treeKind, realModel } from './real.js';
@@ -166,11 +166,12 @@ export class Stage {
     else { f.color.copy(this.dry[0]); f.near = this.dry[1]; f.far = this.dry[2]; this.sun.color.copy(this.dry[3]); this.hemi.color.copy(this.dry[4]); this.scene.background = this.skyRT?.texture || null; this.clouds.visible = true; this.sky.visible = !this.skyRT; }
   }
   updateLamps() {
+    if (this.hemi0 != null) this.hemi.intensity = this.hemi0 + (this.playing ? this.glow || 0 : 0);
     if (!this.lightPool.length) return; const p = new THREE.Vector3();
-    const L = this.lamps.filter(l => l.parent && l.userData.o && !l.userData.off && !this.lightsOff && isShown(l)).map(l => ({ l, d: l.getWorldPosition(p).distanceToSquared(this.focus) })).sort((a, b) => a.d - b.d).slice(0, this.lightPool.length), keep = new Set(L.map(e => e.l)), busy = new Set();
+    const L = this.lamps.filter(l => l.parent && l.userData.o && !l.userData.off && !this.lightsOff && isShown(l)).map(l => ({ l, d: l.getWorldPosition(p).distanceToSquared(this.focus) * (l.userData.o.type === 'ebulbbig' ? .15 : 1) })).sort((a, b) => a.d - b.d).slice(0, this.lightPool.length), keep = new Set(L.map(e => e.l)), busy = new Set();
     // her yuva kendi lambasını tutar; yeni lamba yumuşakça yanar, uzaklaşan söner
     for (const q of this.lightPool) { const u = q.userData; if (u.l && !keep.has(u.l)) { u.k = u.l.userData.off ? 0 : Math.max(0, u.k - .08); if (!u.k) u.l = null; } if (u.l) busy.add(u.l); }
-    for (const q of this.lightPool) { const u = q.userData; if (!u.l) { u.l = L.find(e => !busy.has(e.l))?.l || null; if (u.l) { busy.add(u.l); u.k = this.playing ? 0 : 1; } } if (!u.l) { q.intensity = 0; continue; } const o = u.l.userData.o; if (keep.has(u.l)) u.k = Math.min(1, u.k + .12); u.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); q.distance = o.dist || 9; q.intensity = (o.power ?? .8) * 14 * u.k * (o.flick && this.playing ? flick(this.time.value, q.position.x + q.position.z * 3) : 1); if (LAMPS[o.type]) q.position.y += LAMPS[o.type] * u.l.scale.y; }
+    for (const q of this.lightPool) { const u = q.userData; if (!u.l) { u.l = L.find(e => !busy.has(e.l))?.l || null; if (u.l) { busy.add(u.l); u.k = this.playing ? 0 : 1; } } if (!u.l) { q.intensity = 0; continue; } const o = u.l.userData.o; if (keep.has(u.l)) u.k = Math.min(1, u.k + .12); u.l.getWorldPosition(q.position); q.color.set(o.color || '#ffe9a8'); const big = o.type === 'ebulbbig', eb = big || o.type === 'ebulb'; q.decay = big ? .75 : 1.4; q.distance = o.dist || (big ? u.l.userData.far || 24 : eb ? 11 : 9); q.intensity = (o.power ?? (big ? .7 : eb ? 1.1 : .8)) * 14 * u.k * (o.flick && this.playing ? flick(this.time.value, q.position.x + q.position.z * 3) : 1); if (LAMPS[o.type]) q.position.y += LAMPS[o.type] * u.l.scale.y; }
   }
 
   // ---------- malzeme
@@ -208,7 +209,7 @@ export class Stage {
     U.top.value.set(top); U.bot.value.set(bot); U.sunC.value.set(sunC); U.stars.value = e.sky === 'night' ? 1 : ['space', 'galaxy'].includes(e.sky) ? 1.6 : ['aurora', 'spooky'].includes(e.sky) ? .7 : 0;
     const el = Math.max(4, e.time) * D, az = e.angle * D; U.sunD.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     this.sun.color.set(sunC); this.sun.intensity = 2.7 * pow * e.sun; if (real) this.sun.intensity *= 1.45; this.hemi.color.set(bot).lerp(new THREE.Color('#ffffff'), real ? .15 : .45); this.hemi.groundColor.set(bot).multiplyScalar(.55).lerp(new THREE.Color('#8a7a60'), .4);
-    const dark = e.sky === 'dark'; this.setLights(); this.hemi.intensity = (real ? q.env ? .42 : 1.9 : q.env ? 1.15 : 1.75) * e.amb * (dark ? this.playing ? .2 : 1.7 : .45 + pow * .55); this.sun.castShadow = !!q.shadow && !(dark && this.playing);
+    const dark = e.sky === 'dark'; this.setLights(); this.hemi.intensity = (real ? q.env ? .42 : 1.9 : q.env ? 1.15 : 1.75) * e.amb * (dark ? this.playing ? .2 : 1.7 : .45 + pow * .55); this.hemi0 = this.hemi.intensity; this.sun.castShadow = !!q.shadow && !(dark && this.playing);
     let far = q.far * (1.35 - e.fog * .95), near = far * (.55 - e.fog * .5); if (dark && !this.playing) { near = 200; far = 400; } if (dark && this.playing) { far = Math.min(far, 62 - e.fog * 36); near = far * .12; } this.scene.fog = new THREE.Fog(bot, near, far); this.camera.far = Math.max(q.far, 300) * 1.3; this.camera.updateProjectionMatrix(); this.waterU.fogR.value.set(near, far);
     this.sea.visible = e.water && (!e.under || !!this.playing); this.sea.position.y = e.waterY; this.waterU.col.value.set(e.waterColor);
     this.waterU.real.value = real ? 1 : 0; this.clouds.clear(); if (!real && e.clouds && !['space', 'galaxy', 'dark'].includes(e.sky)) { const R = rng(5), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(bot).lerp(new THREE.Color('#fff'), e.sky === 'night' ? .08 : .75), fog: false, transparent: true, opacity: .88 }), g = propGeometry('cloud'); for (let i = 0; i < 16; i++) { const c = new THREE.Mesh(g, m); const s = 7 + R() * 12; c.scale.set(s, s * .55, s * .7); c.position.set((R() - .5) * 520, 62 + R() * 45, (R() - .5) * 520); c.userData.v = .6 + R(); this.clouds.add(c); } }

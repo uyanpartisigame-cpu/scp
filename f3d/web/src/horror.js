@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { sfx, music } from './audio.js';
-import { LINES } from './schema.js';
+import { LINES, wireOf, wireTo } from './schema.js';
 import { roomAt } from './plan.js';
 import { KIT, animateRig, propGeometry, isMonster } from './models.js';
 import { MON_H } from './spooky.js'; import { realArm } from './human.js';
 import { icon } from './icons.js';
-import { GLOW } from './stage.js';
+import { GLOW, LAMPS } from './stage.js';
 
 const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, a1 = new V3(), a2 = new V3(), a3 = new V3(), fw = new V3(), EU = new THREE.Euler(), DN = { x: 0, y: -1, z: 0 }, QH = new THREE.Quaternion();
 const turn = (a, b, k, dt) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * (1 - Math.exp(-k * dt)); };
@@ -40,7 +40,7 @@ class Nav {
 export const Horror = {
   hStart() {
     const P = this.player; this.sig = {}; this.forced = new Set(); this.bag = []; this.partN = 0; this.charge = null; this.hands = null; this.nav = null; this.scareE = null; this.darkT = 0; this.chasing = false; this.heartT = 0; this.ui.querySelector('.paper').hidden = true; this.el.task.textContent = ''; this.ui.classList.remove('black');
-    this.mons = this.ents.filter(e => e.comps.monster); this.links = this.ents.filter(e => e.o.ch); if (P) { P.torch = !!P.c.light; P.eye = 1.25; P.stam = 1; P.hid = null; P.crouch = false; }
+    this.mons = this.ents.filter(e => e.comps.monster); this.links = this.ents.filter(e => e.o.ch && !wireOf(e.o)); this.wireInit(); if (P) { P.torch = !!P.c.light; P.eye = 1.25; P.stam = 1; P.hid = null; P.crouch = false; }
     this.stage.torch(!!P && (!!P.c.light || this.mons.length > 0 || this.ents.some(e => e.comps.item?.kind === 'light'))); if (P?.c.hands) this.makeHands(); if (P?.c.arms) this.makeArms();
     if (this.mons.length) { const m = this.mons[0]; this.nav = new Nav(this, m); for (const e of this.mons) this.monInit(e); }
     for (const e of this.ents) { if (e.comps.open) { e.k = e.goal = 0; } if (e.comps.button || e.comps.power || e.comps.open) this.setSig(e); }
@@ -48,9 +48,22 @@ export const Horror = {
   },
   hFree() { this.arms?.root.removeFromParent(); this.arms = null; if (this.hands) for (const h of this.hands) { for (const m of [h.gun, h.hand, h.rope]) { m.removeFromParent(); m.geometry?.dispose(); } } this.hands = null; this.noteSnd?.pause(); this.noteSnd = null; this.stage.torch(false); },
 
+  // ---------- kablosuz güç: alıcıya elektrik gelince ona bağlı ampuller yanar
+  wireInit() {
+    this.zaps = []; this.stage.glow = 0; const L = this.ents.map(e => e.o), by = new Map(this.ents.map(e => [e.o, e])), at = o => by.get(o).r.getWorldPosition(new V3()).toArray(); this.wired = this.ents.filter(e => e.r.userData.o && LAMPS[e.o.type] && wireOf(e.o)).concat(this.ents.filter(e => e.o.type === 'light' && wireOf(e.o))); for (const e of this.wired) { const q = wireTo(e.o, L, at); e.src = q ? by.get(q) : null; e.lit = false; this.lit(e, false); if (e.o.type === 'ebulbbig') this.bigRoom(e); }
+  },
+  // dev ampulün odası: ışık odanın en uzak köşesine kadar yeter
+  bigRoom(e) { const p = e.r.getWorldPosition(new V3()); e.room = null; for (const q of this.ents) { if (q.o.type !== 'map' || q.r.rotation.y || p.y < q.r.position.y - .5 || p.y > q.r.position.y + (q.o.map.h + .5) * q.r.scale.y) continue; const M = q.o.map, x = (p.x - q.r.position.x) / q.r.scale.x, z = (p.z - q.r.position.z) / q.r.scale.z, no = roomAt(M, x, z); if (!no) continue; let d = 0; for (let j = 0; j < M.m; j++) for (let i = 0; i < M.n; i++) if (M.c[j * M.n + i] === no) for (const a of [0, 1]) for (const b of [0, 1]) d = Math.max(d, Math.hypot((i + a - M.n / 2) * M.cell - x, (j + b - M.m / 2) * M.cell - z)); e.room = { q, no }; e.r.userData.far = Math.max(10, d * q.r.scale.x * 1.6 + 3); } },
+  wireOn(src) { const a = src.r.getWorldPosition(new V3()), L = this.wired.filter(e => e.src === src && e.alive); for (const e of L) this.zaps.push({ e, a: a.clone(), b: e.r.getWorldPosition(new V3()).add(new V3(0, (LAMPS[e.o.type] || 0) * .8 * e.r.scale.y, 0)), t: 0 }); return L; },
+  wireStep(dt) {
+    for (const z of [...this.zaps]) { const n = Math.ceil(dt * 90); z.t += dt / .55; for (let i = 0; i < n; i++) { const k = Math.min(1, z.t - i / n * dt / .55); if (k > 0) this.burst(a1.copy(z.a).lerp(z.b, k).add(a2.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(.22)), i % 2 ? '#ffffff' : '#4fc3ff', 1, .25); } if (z.t >= 1) { this.zaps.splice(this.zaps.indexOf(z), 1); z.e.lit = true; this.lit(z.e, true); sfx('power'); this.burst(z.b, z.e.o.color || '#ffe9b8', z.e.o.type === 'ebulbbig' ? 26 : 12); } }
+    // dev ampul odanın her köşesini aydınlatır, ışık kalitesi düşük olsa bile
+    const P = this.player; let g = 0; if (P) for (const e of this.wired) if (e.o.type === 'ebulbbig' && e.lit && e.shown && !(this.darkT > 0)) { let on; if (e.room) { const { q, no } = e.room; on = roomAt(q.o.map, (P.pos.x - q.r.position.x) / q.r.scale.x, (P.pos.z - q.r.position.z) / q.r.scale.z) === no && Math.abs(P.pos.y - q.r.position.y) < q.o.map.h * q.r.scale.y + 1; } else on = P.pos.distanceTo(e.r.position) < (e.o.dist || 24) * .7; if (on) g = Math.max(g, (this.stage.q.env ? .5 : 1.1) * Math.min(2, (e.o.power ?? .7) / .7)); } this.stage.glow = damp(this.stage.glow || 0, g, 5, dt);
+  },
+
   // ---------- renk hatları
   setSig(e) { const m = e.r.userData.sig; if (!m) return; const c = e.comps, on = c.open ? !this.locked(e) : e.on, col = on ? '#5dff7a' : LINES[(c.open || c.button || c.power).ch]?.[1]; if (e.lc !== col) { e.lc = col; m.geometry = propGeometry('sphere', col); } },
-  lit(e, on) { e.r.userData.off = !on; const m = e.r.children[0]; if (m?.isMesh) m.material = this.stage.mat(on ? { ...e.o, emis: GLOW[e.o.type] || .5 } : {}); },
+  lit(e, on) { e.r.userData.off = !on; const m = e.r.children[0]; if (m?.isMesh) m.material = this.stage.mat(on ? { ...e.o, emis: GLOW[e.o.type] || .5 } : e.o.type.startsWith('ebulb') ? { pure: 1, rough: .25 } : {}); },
   signal(ch) {
     if (!ch) return; const L = this.ents.filter(e => e.comps.button?.ch === ch || e.comps.power?.role === 'dst' && e.comps.power.ch === ch), n = L.filter(e => e.on).length, on = this.forced.has(ch) || n > 0 && n === L.length; L.forEach(e => this.setSig(e));
     if (on === !!this.sig[ch]) { if (n && !on) this.message(`${LNAME(ch)} hat: ${n}/${L.length}`); return; } this.sig[ch] = on; this.links.forEach(e => { if (e.o.ch === ch) this.lit(e, on !== !!e.o.inv); });
@@ -64,7 +77,7 @@ export const Horror = {
   },
   electric(e) {
     const p = e.comps.power; if (p.role === 'src') { this.charge = { ch: p.ch, t: p.time, T: p.time }; sfx('zap'); this.burst(e.r.getWorldPosition(new V3()), LINES[p.ch][1], 16); this.message(`${LNAME(p.ch)} elektriği aldın. Alıcıya götür!`); return; }
-    if (e.on) return; if (this.charge?.ch === p.ch) { e.on = true; this.charge = null; sfx('zap'); this.burst(e.r.getWorldPosition(new V3()), '#ffffff', 24); this.signal(p.ch); } else { sfx('click'); this.message(`Önce ${LNAME(p.ch).toLowerCase()} elektriği kaynaktan al`); }
+    if (e.on) return; if (this.charge && (this.charge.ch === p.ch || !this.ents.some(q => q.comps.power?.role === 'src' && q.comps.power.ch === p.ch))) { e.on = true; this.charge = null; sfx('zap'); this.burst(e.r.getWorldPosition(new V3()), '#ffffff', 24); const L = this.wireOn(e), ch = p.ch; this.signal(ch); this.setSig(e); if (L.length) this.message(L.length > 1 ? `${L.length} ampule kablosuz güç gitti` : 'Ampule kablosuz güç gitti'); else if (!this.ents.some(q => q.o.ch === ch || q.comps.open?.lock === 'signal' && q.comps.open.ch === ch || q.comps.monster?.ch === ch || q.o.rules.some(u => u.on === 'signal' || u.on === 'use' && q === e))) this.message('Alıcıya elektrik geldi ama ona bağlı ampul yok'); } else { sfx('click'); this.message(`Önce ${LNAME(p.ch).toLowerCase()} elektriği kaynaktan al`); }
   },
   take(e) {
     if (!e.alive) return; const i = e.comps.item, P = this.player; this.burst(e.r.getWorldPosition(new V3()), e.o.color || '#ffe27a', 8); sfx('power'); this.fireOn(e, 'touch');
@@ -202,6 +215,7 @@ export const Horror = {
 
   // ---------- her kare
   hStep(dt) {
+    this.wireStep(dt);
     const P = this.player, st = this.stage, E = this.el; if (!P) return; const first = P.c.cam === 'first', sp = st.spot, c = st.camera; if (this.charge && (this.charge.t -= dt) <= 0) { this.charge = null; sfx('zap', .5); this.message('Elektrik bitti. Yeniden al'); }
     this.darkT = Math.max(0, this.darkT - dt); if (this.darkT > 0) st.lightPool.forEach(l => { l.intensity = 0; if (l.userData) l.userData.k = 0; }); st.lightsOff = this.darkT > 0;
     if (sp) { const f = this.scareE; c.getWorldDirection(fw); if (first || f) { sp.position.copy(c.position).addScaledVector(a1.set(1, 0, 0).applyQuaternion(c.quaternion), f ? 0 : .06); if (!f) sp.position.addScaledVector(fw, .3); } else { fw.set(Math.sin(P.face), -.12, Math.cos(P.face)); sp.position.copy(P.pos).setY(P.pos.y + 1); } sp.target.position.copy(sp.position).addScaledVector(fw, 8); const on = f ? 9 : P.torch && !P.hid ? 46 : 0; sp.intensity = on * (this.chasing && Math.sin(this.t * 23) > .93 ? .3 : 1); if (this.scareE && sp) sp.intensity *= .22; sp.angle = f ? .8 : .52; }

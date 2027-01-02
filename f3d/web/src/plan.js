@@ -1,5 +1,5 @@
 // Kat planı: odalar, duvarlar, kapı boşlukları. Veri tek nesnede durur (o.map), geometri ve çarpışma buradan üretilir.
-// map = { n, m, cell, h, c:[oda no], r:{ no: stil }, e:{ 'h:x,z' | 'v:x,z': tür }, top }
+// r[no].low: alçak tavan (tünel). map = { n, m, cell, h, c:[oda no], r:{ no: stil }, e:{ 'h:x,z' | 'v:x,z': tür }, top }
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -34,14 +34,14 @@ export function mapBoxes(M) {
   for (let z = 0; z < M.m; z++) for (let x = 0; x < M.n; x++) {
     const id = cellAt(M, x, z); if (!id || done[z * M.n + x]) continue; let w = 1, d = 1; const ok = (i, j) => cellAt(M, i, j) === id && !done[j * M.n + i]; while (ok(x + w, z)) w++;
     grow: while (true) { for (let i = 0; i < w; i++) if (!ok(x + i, z + d)) break grow; d++; } for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) done[(z + j) * M.n + x + i] = 1;
-    const [a, b] = cellPos(M, x, z), R = M.r[id]; add(a, -.2, b, a + w * C, 0, b + d * C, R.f, R.fc); if (M.top !== false && !R.sky) add(a, H, b, a + w * C, H + .15, b + d * C, '', R.cc, { top: true });
+    const [a, b] = cellPos(M, x, z), R = M.r[id]; add(a, -.2, b, a + w * C, 0, b + d * C, R.f, R.fc); if (M.top !== false && !R.sky) { const t = R.low || H; add(a, t, b, a + w * C, t + .15, b + d * C, '', R.cc, { top: true }); }
   }
   // duvarlar: her oda kendi yüzünü kendi boyasıyla örer
   for (const hor of [true, false]) { const A = hor ? M.n : M.m, B = hor ? M.m : M.n; for (let j = 0; j <= B; j++) for (const side of [0, 1]) {
     const key = i => hor ? `h:${i},${j}` : `v:${j},${i}`, me = i => hor ? cellAt(M, i, j - 1 + side) : cellAt(M, j - 1 + side, i), ot = i => hor ? cellAt(M, i, j - side) : cellAt(M, j - side, i), kind = i => i < 0 || i >= A || !me(i) || me(i) === ot(i) ? null : M.e[key(i)] || 'wall';
     const line = (j - B / 2) * C, t0 = side ? line : line - T, t1 = side ? line + T : line, put = (u0, y0, u1, y1, pat, col, o = {}, g = 0) => { const q0 = t0 - (side ? 0 : g), q1 = t1 + (side ? g : 0); hor ? add(u0, y0, q0, u1, y1, q1, pat, col, o) : add(q0, y0, u0, q1, y1, u1, pat, col, o); };
     for (let i = 0; i < A; i++) {
-      const k = kind(i); if (!k || k === 'open') continue; const id = me(i), R = M.r[id]; let u0 = (i - A / 2) * C, u1 = u0 + C;
+      const k = kind(i); if (!k || k === 'open') continue; const id = me(i), R = M.r[id], H = R.low || M.h; let u0 = (i - A / 2) * C, u1 = u0 + C;
       if (k === 'wall') { const s = i; while (kind(i + 1) === 'wall' && me(i + 1) === id) i++; u1 = (i + 1 - A / 2) * C; if (hor) { if (!kind(s - 1) && me(s - 1) === id && ot(s - 1) === id) u0 -= T; if (!kind(i + 1) && me(i + 1) === id && ot(i + 1) === id) u1 += T; } put(u0, 0, u1, H, R.w, R.wc); put(u0, 0, u1, .14, '', '#3d3a3a', { solid: false }, .03); continue; }
       const [, w, lo, hi] = OPENINGS[k], a = u0 + (C - w) / 2, b = a + w, top = Math.min(hi, H - .1), fr = k === 'vent' ? '#8b94a3' : k === 'win' ? '#e6dfd0' : '#5a4034', F = { solid: false };
       put(u0, 0, a, H, R.w, R.wc); put(b, 0, u1, H, R.w, R.wc); put(a, top, b, H, R.w, R.wc); if (lo) put(a, 0, b, lo, R.w, R.wc);

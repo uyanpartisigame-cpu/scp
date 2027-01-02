@@ -1,5 +1,5 @@
 // Kat planı: odalar, duvarlar, kapı boşlukları. Veri tek nesnede durur (o.map), geometri ve çarpışma buradan üretilir.
-// r[no].low: alçak tavan (tünel). map = { n, m, cell, h, c:[oda no], r:{ no: stil }, e:{ 'h:x,z' | 'v:x,z': tür }, top }
+// e değeri: kapı türü ya da elle delik 'x:…'. r[no].low: alçak tavan (tünel). map = { n, m, cell, h, c:[oda no], r:{ no: stil }, e:{ 'h:x,z' | 'v:x,z': tür }, top }
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -20,6 +20,8 @@ export function room(M, x, z, w, h, style) {
   const id = Math.max(0, ...Object.keys(M.r).map(Number)) + 1; M.r[id] = { ...style }; for (let j = Math.max(0, z); j < Math.min(M.m, z + h); j++) for (let i = Math.max(0, x); i < Math.min(M.n, x + w); i++) M.c[j * M.n + i] = id; tidy(M); return id;
 }
 export function erase(M, x, z, w, h) { for (let j = Math.max(0, z); j < Math.min(M.m, z + h); j++) for (let i = Math.max(0, x); i < Math.min(M.n, x + w); i++) M.c[j * M.n + i] = 0; tidy(M); }
+// elle açılan delikler: 'x:a,b,alt,üst;…' (a, b: duvar parçasının başından metre)
+export const holesOf = t => typeof t === 'string' && t.startsWith('x:') ? t.slice(2).split(';').map(r => r.split(',').map(Number)) : null;
 // duvarı kalmayan kapıları ve kullanılmayan odaları atar
 export function tidy(M) { const use = new Set(M.c); for (const k in M.r) if (!use.has(+k)) delete M.r[k]; for (const k in M.e) { const [a, b] = sides(M, k); if (a === b) delete M.e[k]; } }
 export const cellPos = (M, x, z) => [(x - M.n / 2) * M.cell, (z - M.m / 2) * M.cell]; // hücre köşesinin yerel yeri
@@ -43,6 +45,7 @@ export function mapBoxes(M) {
     for (let i = 0; i < A; i++) {
       const k = kind(i); if (!k || k === 'open') continue; const id = me(i), R = M.r[id], H = R.low || M.h; let u0 = (i - A / 2) * C, u1 = u0 + C;
       if (k === 'wall') { const s = i; while (kind(i + 1) === 'wall' && me(i + 1) === id) i++; u1 = (i + 1 - A / 2) * C; if (hor) { if (!kind(s - 1) && me(s - 1) === id && ot(s - 1) === id) u0 -= T; if (!kind(i + 1) && me(i + 1) === id && ot(i + 1) === id) u1 += T; } put(u0, 0, u1, H, R.w, R.wc); put(u0, 0, u1, .14, '', '#3d3a3a', { solid: false }, .03); continue; }
+      const hs = holesOf(k); if (hs) { const X = [...new Set([0, C, ...hs.flatMap(h => [h[0], h[1]])])].sort((p, q) => p - q); for (let n = 0; n < X.length - 1; n++) { const a = X[n], b = X[n + 1]; let y = 0; for (const h of hs.filter(h => h[0] < b - .001 && h[1] > a + .001).sort((p, q) => p[2] - q[2])) { if (h[2] > y) put(u0 + a, y, u0 + b, Math.min(h[2], H), R.w, R.wc); y = Math.max(y, h[3]); } if (y < H) put(u0 + a, y, u0 + b, H, R.w, R.wc); if (!hs.some(h => h[0] < b - .001 && h[1] > a + .001 && h[2] < .14)) put(u0 + a, 0, u0 + b, .14, '', '#3d3a3a', { solid: false }, .03); } continue; }
       const [, w, lo, hi] = OPENINGS[k], a = u0 + (C - w) / 2, b = a + w, top = Math.min(hi, H - .1), fr = k === 'vent' ? '#8b94a3' : k === 'win' ? '#e6dfd0' : '#5a4034', F = { solid: false };
       put(u0, 0, a, H, R.w, R.wc); put(b, 0, u1, H, R.w, R.wc); put(a, top, b, H, R.w, R.wc); if (lo) put(a, 0, b, lo, R.w, R.wc);
       put(a - .09, lo, a, top + .09, '', fr, F, .03); put(b, lo, b + .09, top + .09, '', fr, F, .03); put(a, top, b, top + .09, '', fr, F, .03); if (lo) put(a - .09, lo - .07, b + .09, lo, '', fr, F, .05);

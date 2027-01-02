@@ -61,3 +61,5 @@ aside nav{display:flex;align-items:center;padding:4px;gap:2px;flex:none}aside na
 .tools .add{position:sticky;top:0;z-index:2;box-shadow:0 0 0 4px #1b2231}
 .quick{max-width:calc(100% - 320px - var(--sl) - var(--sr));overflow-x:auto;scrollbar-width:none;touch-action:pan-x}.quick>*{flex:none}
 .lb{display:grid;place-items:center;align-content:center;gap:1px;min-width:58px;height:48px;padding:0 7px;border-radius:9px}.lb small{font-size:10px;line-height:1.1;white-space:nowrap}.lb:active{background:var(--b3)}
+.drl .brushbar{max-height:calc(100% - 64px);overflow:auto;width:min(480px,calc(100% - 330px - var(--sl) - var(--sr)))}.lbl{align-self:center;font-size:12px;color:var(--mut);flex:none}.dact{display:flex;gap:6px;align-items:center;margin-top:6px;overflow-x:auto;scrollbar-width:none}.dact button{height:36px;padding:0 12px;border-radius:9px;background:var(--b2);font-weight:600;display:flex;align-items:center;gap:5px;flex:none;white-space:nowrap}.dact .pri,.dact .on{background:var(--ac);color:var(--on)}.dact .inf{color:var(--mut);white-space:nowrap}
+.drl .brushbar .f>span{white-space:nowrap}

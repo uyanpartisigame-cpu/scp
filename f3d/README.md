@@ -31,7 +31,7 @@ APK yapma ve imzalama kodu üst klasördeki `scp` ile ortaktır (`ApkBuilder`, `
 
 ## Korku oyunları ve kat planı
 - `web/src/plan.js`: kat planı verisi (`o.map`: hücreler, oda stilleri, kenar boşlukları), duvar geometrisi, çarpışma kutuları ve kaplama desenleri. `planner.js`: parmakla çizme ekranı.
-- `web/src/walls.js`: 3D ekranda dokunulan duvarı bulur; kapı, havalandırma ve geçit açar, dış duvarın arkasına oda ya da alçak tavanlı tünel (`low`) ekler, kapıya anahtar koyar.
+- `web/src/walls.js`: 3D ekranda dokunulan duvarı bulur; kapı, havalandırma ve geçit açar, dış duvarın arkasına oda ya da alçak tavanlı tünel (`low`) ekler, kapıya anahtar koyar. Del aracı (`drill`, `link`) istenen boyda delik açar (`e: 'x:a,b,alt,üst'`) ve iki duvarı boş hücrelerden yolla bağlar.
 - `web/src/horror.js`: el feneri, uzanan eller, kapılar, saklanma, yakalanma ve canavar. `Nav` yürünebilir kareleri fizikten çıkarır, canavar akış haritasıyla yol bulur.
 - **Renk hatları** (`LINES`, `schema.js`): aynı renkteki bütün düğmeler ve elektrik alıcıları açılınca o renkteki kapı, ışık ve canavar çalışır.
 - `web/src/spooky.js`: korku eşyaları ve canavarlar. `factory.js`: "Oyuncak Fabrikası" örneği.

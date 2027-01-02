@@ -24,17 +24,44 @@ function grow(o, M, L, g) {
   const mine = L.filter(q => onMap(o, M, q)), sh = k => { const [t, x, z] = parse(k); return `${t}:${x + g},${z + g}`; }, n = M.n + 2 * g, m = M.m + 2 * g, c = Array(n * m).fill(0);
   for (let z = 0; z < M.m; z++) for (let x = 0; x < M.n; x++) c[(z + g) * n + x + g] = M.c[z * M.n + x]; M.e = Object.fromEntries(Object.entries(M.e).map(([k, v]) => [sh(k), v])); M.c = c; M.n = n; M.m = m; mine.forEach(q => q.edge = sh(q.edge)); return sh;
 }
-// dış duvarın arkasına yer açar. vent: tünel, ucunda oda; diğerleri: oda
-function behind(o, M, L, k, kind) {
-  let [t, x, z] = parse(k), g = 0; const NEED = 9; g = Math.max(0, NEED - x, NEED - z, x + NEED - M.n, z + NEED - M.m); if (g) { g = Math.min(g, Math.floor((MAX - Math.max(M.n, M.m)) / 2)); if (g > 0) { k = grow(o, M, L, g)(k); [t, x, z] = parse(k); } }
-  const h = t === 'h', flip = h ? !!cellAt(M, x, z) : !!cellAt(M, x, z), s = flip ? -1 : 1, d = h ? [0, s] : [s, 0], a = h ? [x, flip ? z - 1 : z] : [flip ? x - 1 : x, z], side = h ? [1, 0] : [0, 1];
-  const inId = sides(M, k).find(Boolean), base = M.r[inId].low ? STYLE('Fabrika') : { ...M.r[inId] }, at = (i, j) => [a[0] + d[0] * i + side[0] * j, a[1] + d[1] * i + side[1] * j], inside = ([i, j]) => i >= 0 && j >= 0 && i < M.n && j < M.m, free = (i, j) => inside(at(i, j)) && !cellAt(M, ...at(i, j));
-  const edge = i => { const [p, q] = at(i, 0); return h ? `h:${p},${s > 0 ? q : q + 1}` : `v:${s > 0 ? p : p + 1},${q}`; }; // i. hücrenin bize bakan kenarı
-  const paint = (i0, i1, j0, j1, R) => { const id = Math.max(0, ...Object.keys(M.r).map(Number)) + 1; M.r[id] = R; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const [p, q] = at(i, j); M.c[q * M.n + p] = id; } return id; };
-  let run = 0; while (run < 9 && free(run, 0)) run++; if (!run) return null; const meets = run < 9 && inside(at(run, 0)); let i0 = 0, out = 'room';
-  if (kind === 'vent') { const len = meets ? run : Math.min(3, run - 1); if (len > 0) { paint(0, len - 1, 0, 0, { ...STYLE('Metal tünel'), low: 1.2 }); M.e[edge(len)] = 'vent'; if (meets) return { k, made: 'join' }; i0 = len; out = 'tunnel'; } }
-  let dep = Math.min(4, run - i0), j0 = 0, j1 = 0; const col = j => { for (let i = i0; i < i0 + dep; i++) if (!free(i, j)) return false; return true; }; if (dep > 1 && !col(-1) && !col(1)) dep = Math.min(dep, 2); while (j1 - j0 < 3) { const A = j1 - j0 < 3 && col(j1 + 1) && ++j1, B = j1 - j0 < 3 && col(j0 - 1) && (--j0, true); if (!A && !B) break; }
-  paint(i0, i0 + dep - 1, j0, j1, base); const mid = at(i0 + (dep - 1) / 2, (j0 + j1) / 2), S = o.s[0] || 1, [lx, lz] = cellPos(M, mid[0] + .5, mid[1] + .5), lamp = makeObject('ceillamp', 'Tavan lambası', { dist: 11, power: .75 }); lamp.p = [r2(o.p[0] + lx * S), r2(o.p[1] + M.h * S), r2(o.p[2] + lz * S)]; L.push(name(L, lamp)); return { k, made: out };
+// dış duvarın dışarı bakan yönü
+function face(M, k) { const [t, x, z] = parse(k), h = t === 'h', back = !!cellAt(M, x, z), s = back ? -1 : 1; return { h, s, d: h ? [0, s] : [s, 0], side: h ? [1, 0] : [0, 1], cell: h ? [x, back ? z - 1 : z] : [back ? x - 1 : x, z] }; }
+const paintCell = (M, cells, R) => { const id = Math.max(0, ...Object.keys(M.r).map(Number)) + 1; M.r[id] = R; for (const [x, z] of cells) M.c[z * M.n + x] = id; return id; };
+const roomStyle = (M, k, style) => { if (style != null) return { ...STYLES[style][1] }; const R = M.r[sides(M, k).find(Boolean)]; return R.low ? STYLE('Fabrika') : { ...R }; };
+function addLamp(o, M, L, cx, cz) { const S = o.s[0] || 1, [lx, lz] = cellPos(M, cx + .5, cz + .5), q = makeObject('ceillamp', 'Tavan lambası', { dist: 11, power: .75 }); q.p = [r2(o.p[0] + lx * S), r2(o.p[1] + M.h * (o.s[1] || 1)), r2(o.p[2] + lz * S)]; L.push(name(L, q)); }
+// dış duvarın arkasına yer açar. vent: tünel, road: koridor (ikisinin de ucunda oda); diğerleri: oda
+// span: deliğin yan hücrelere taşması; len, size: hücre; far: tünelin öbür ucundaki açıklık
+function behind(o, M, L, k, kind, { span = [0, 0], len = 3, size = 4, style = null, low = 1.2, far = 'vent' } = {}) {
+  let [, x, z] = parse(k); const path = kind === 'vent' || kind === 'road', NEED = (path ? len : 0) + size + 2; let g = Math.max(0, NEED - x, NEED - z, x + NEED - M.n, z + NEED - M.m); g = Math.min(g, Math.floor((MAX - Math.max(M.n, M.m)) / 2)); if (g > 0) k = grow(o, M, L, g)(k);
+  const { h, s, d, side, cell: a } = face(M, k), base = roomStyle(M, k, style), at = (i, j) => [a[0] + d[0] * i + side[0] * j, a[1] + d[1] * i + side[1] * j], inside = ([i, j]) => i >= 0 && j >= 0 && i < M.n && j < M.m, free = (i, j) => inside(at(i, j)) && !cellAt(M, ...at(i, j)), row = i => { for (let j = span[0]; j <= span[1]; j++) if (!free(i, j)) return false; return true; };
+  const edge = i => { const [p, q] = at(i, 0); return h ? `h:${p},${s > 0 ? q : q + 1}` : `v:${s > 0 ? p : p + 1},${q}`; }, box = (i0, i1, j0, j1) => { const c = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) c.push(at(i, j)); return c; };
+  let run = 0; while (run < NEED && row(run)) run++; if (!run) return null; let i0 = 0, out = 'room';
+  if (path) { const meets = run <= len + 1 && inside(at(run, 0)), n = meets ? run : Math.min(len, run - 1); if (n > 0) { paintCell(M, box(0, n - 1, 0, 0), kind === 'vent' ? { ...STYLE('Metal tünel'), low } : base); M.e[edge(n)] = far; if (kind === 'road') addLamp(o, M, L, ...at((n - 1) / 2, 0)); if (meets) return { k, made: 'join' }; i0 = n; out = kind === 'vent' ? 'tunnel' : 'road'; } }
+  let dep = Math.min(size, run - i0), [j0, j1] = span; const col = j => { for (let i = i0; i < i0 + dep; i++) if (!free(i, j)) return false; return true; }; if (dep > 1 && !col(j0 - 1) && !col(j1 + 1)) dep = Math.min(dep, 2); while (j1 - j0 < size - 1) { const A = col(j1 + 1) && (++j1, true), B = j1 - j0 < size - 1 && col(j0 - 1) && (--j0, true); if (!A && !B) break; }
+  paintCell(M, box(i0, i0 + dep - 1, j0, j1), kind === 'road' && style == null ? { ...base } : base); addLamp(o, M, L, ...at(i0 + (dep - 1) / 2, (j0 + j1) / 2)); return { k, made: out };
+}
+
+// ---------- elle delme. u: duvar boyunca, y: yerden yükseklik (plan ölçüsünde metre)
+// w, h: deliğin boyu; floor: yerden başlasın; one: tek duvar parçasında kalsın (yol ve tünel için)
+export function holeAt(M, k, u, y, { w, h, floor, one }) {
+  const C = M.cell, [t, x, z] = parse(k), hor = t === 'h', N = hor ? M.n : M.m, me = hor ? x : z, key = i => hor ? `h:${i},${z}` : `v:${x},${i}`, [a, b] = sides(M, k), good = i => { if (i < 0 || i >= N) return false; const [c, d] = sides(M, key(i)), e = M.e[key(i)]; return c === a && d === b && (!e || e.startsWith('x:')); };
+  if (!good(me)) return null; let i0 = me, i1 = me; if (!one) { while (good(i0 - 1)) i0--; while (good(i1 + 1)) i1++; } const U0 = (i0 - N / 2) * C + .12, U1 = (i1 + 1 - N / 2) * C - .12, W = Math.min(w, U1 - U0), c = Math.min(U1 - W / 2, Math.max(U0 + W / 2, u)), R = Math.min(...[a, b].filter(Boolean).map(i => M.r[i].low || M.h));
+  const hh = Math.min(h, R), lo = floor ? 0 : Math.max(0, Math.min(R - hh, y - hh / 2)), p = c - W / 2, q = c + W / 2, parts = []; for (let i = i0; i <= i1; i++) { const s = (i - N / 2) * C, A = Math.max(0, p - s), B = Math.min(C, q - s); if (B - A > .001) parts.push([i - me, r2(A), r2(B)]); } const low = lo < .3 ? 0 : lo;
+  return { k, w: W, u: c, lo: r2(low), hi: r2(lo + hh), parts };
+}
+const putHole = (M, k, H) => { const [t, x, z] = parse(k); for (const [d, a, b] of H.parts) { const q = t === 'h' ? `h:${x + d},${z}` : `v:${x},${z + d}`, r = `${a},${b},${H.lo},${H.hi}`; M.e[q] = M.e[q]?.startsWith('x:') ? M.e[q] + ';' + r : 'x:' + r; } };
+const lowFor = (M, ...H) => Math.min(M.h, Math.max(1.2, ...H.map(h => h.hi + .2)));
+// back: tunnel | road | room | none
+export function drill(o, M, L, H, { back, len, size, style }) {
+  let k = H.k, made = null; if (isOuter(M, k) && back !== 'none') { const s = H.parts.map(p => p[0]), far = `x:${H.parts[0][1]},${H.parts[0][2]},${H.lo},${H.hi}`, r = behind(o, M, L, k, back === 'tunnel' ? 'vent' : back, { span: [Math.min(...s), Math.max(...s)], len, size, style, low: lowFor(M, H), far: back === 'tunnel' ? far : 'open' }); if (!r) return null; ({ k, made } = r); } putHole(M, k, H); tidy(M); return { k, made };
+}
+// iki duvarı boş hücrelerden geçen en kısa yolla bağlar
+export function link(o, M, L, A, B, { back, style }) {
+  if (!isOuter(M, A.k) || !isOuter(M, B.k)) return { err: 'Yol için arkası boş bir duvar seç. Bu duvarın arkasında zaten oda var' }; let ka = A.k, kb = B.k; if (ka === kb) return { err: 'Çıkış için başka bir duvara dokun' };
+  const X = M.c.flatMap((v, i) => v ? [i % M.n] : []), Z = M.c.flatMap((v, i) => v ? [i / M.n | 0] : []), g = Math.min(Math.floor((MAX - Math.max(M.n, M.m)) / 2), Math.max(0, 3 - Math.min(...X), 3 - Math.min(...Z), Math.max(...X) + 4 - M.n, Math.max(...Z) + 4 - M.m)); if (g > 0) { const f = grow(o, M, L, g); ka = f(ka); kb = f(kb); }
+  const a = face(M, ka).cell, b = face(M, kb).cell, id = ([x, z]) => z * M.n + x, ok = ([x, z]) => x >= 0 && z >= 0 && x < M.n && z < M.m && !cellAt(M, x, z); if (!ok(a) || !ok(b)) return { err: 'Burada yer kalmadı' };
+  const from = new Map([[id(a), null]]), q = [a]; while (q.length && !from.has(id(b))) { const c = q.shift(); for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = [c[0] + d[0], c[1] + d[1]]; if (ok(n) && !from.has(id(n))) { from.set(id(n), c); q.push(n); } } } if (!from.has(id(b))) return { err: 'Bu iki duvar arasında boş yer yok' };
+  const cells = []; for (let c = b; c; c = from.get(id(c))) cells.push(c); const R = roomStyle(M, ka, style); paintCell(M, cells, back === 'tunnel' ? { ...STYLE('Metal tünel'), low: lowFor(M, A, B) } : R); if (back !== 'tunnel') for (let i = Math.min(2, cells.length >> 1); i < cells.length; i += 5) addLamp(o, M, L, ...cells[i]); putHole(M, ka, A); putHole(M, kb, B); tidy(M); return { k: kb, made: 'link', n: cells.length };
 }
 const name = (L, q) => { const b = q.name; let n = 1; while (L.some(z => z !== q && z.name === q.name)) q.name = `${b} ${++n}`; return q; };
 const drop = (L, q) => { const i = L.indexOf(q); if (i >= 0) L.splice(i, 1); };

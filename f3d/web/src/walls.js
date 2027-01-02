@@ -89,3 +89,22 @@ function keyPlace(L, d) {
     for (let z = 0; z < M.m; z++) for (let x = 0; x < M.n; x++) if (cellAt(M, x, z) === id) { const [a, b] = cellPos(M, x + .5, z + .5), X = o.p[0] + a * o.s[0], Z = o.p[2] + b * o.s[0], n = Math.min(6, ...all.map(q => Math.hypot(q.p[0] - X, q.p[2] - Z))); if (n > bs) { bs = n; best = [r2(X), r2(o.p[1] + .05), r2(Z)]; } } if (best) return best;
   } return [r2(P.p[0] + 1.5), r2(P.p[1] + .05), r2(P.p[2] + 1)];
 }
+
+// ---------- havalandırma kapağı: delik tam kapağın arkasında ve kapak kadar
+const lineOf = (M, k) => { const [t, x, z] = parse(k), h = t === 'h'; return { h, N: h ? M.n : M.m, key: i => h ? `h:${i},${z}` : `v:${x},${i}` }; };
+const coverRect = (o, M, k, q) => { const [lx, lz] = toLocal(o, q.p[0], q.p[2]), u = k[0] === 'h' ? lx : lz, w = .96 * q.s[0] / (o.s[0] || 1), lo = Math.max(0, (q.p[1] - o.p[1]) / (o.s[1] || 1)); return { u, w, a: u - w / 2, b: u + w / 2, lo, hi: lo + .95 * q.s[1] / (o.s[1] || 1) }; };
+// duvar sırasındaki elle delikler; all: değen bütün delikler, yoksa yalnızca kutunun içindekiler silinir
+function fill(M, k, box, all) {
+  const { N, key } = lineOf(M, k), C = M.cell, L = []; for (let i = 0; i < N; i++) { const e = M.e[key(i)], s = (i - N / 2) * C; if (e?.startsWith('x:')) for (const r of e.slice(2).split(';')) { const [a, b, lo, hi] = r.split(',').map(Number); L.push({ i, r, a: s + a, b: s + b, lo, hi }); } else if (all && ['open', 'vent'].includes(e)) { const g = e === 'vent' ? (C - .96) / 2 : 0; L.push({ i, a: s + g, b: s + C - g, lo: 0, hi: g ? .95 : M.h }); } }
+  const gone = new Set(), hit = (p, q) => p.a < q.b + .03 && p.b > q.a - .03 && p.lo < q.hi + .03 && p.hi > q.lo - .03, todo = [box]; if (all) while (todo.length) { const c = todo.pop(); for (const r of L) if (!gone.has(r) && hit(c, r)) { gone.add(r); todo.push(r); } } else for (const r of L) if (r.a > box.a - .05 && r.b < box.b + .05 && Math.abs(r.lo - box.lo) < .1 && Math.abs(r.hi - box.hi) < .1) gone.add(r);
+  for (const i of new Set([...gone].map(r => r.i))) { const rest = L.filter(r => r.i === i && !gone.has(r)).map(r => r.r); if (rest.length) M.e[key(i)] = 'x:' + rest.join(';'); else delete M.e[key(i)]; } return gone.size;
+}
+// kapağın arkasındaki delik tam ona göre mi?
+export function coverFits(o, M, k, q) { if (q.edge) return M.e[q.edge] === 'vent' && onMap(o, M, q); const c = coverRect(o, M, k, q), { N, key } = lineOf(M, k), C = M.cell; let w = 0, big = false; for (let i = 0; i < N; i++) { const e = M.e[key(i)], s = (i - N / 2) * C; if (!e?.startsWith('x:')) { if (e === 'open' && c.a < s + C && c.b > s) return false; continue; } for (const r of e.slice(2).split(';')) { const [a, b, lo, hi] = r.split(',').map(Number), A = s + a, B = s + b; if (B < c.a - .03 || A > c.b + .03) continue; if (A < c.a - .08 || B > c.b + .08 || hi > c.hi + .12 || lo < c.lo - .12) big = true; w += Math.min(B, c.b) - Math.max(A, c.a); } } return !big && w > c.w - .15; }
+// old: kapağın önceki hâli (taşınınca eski delik kapanır)
+export function coverHole(o, M, L, k, q, { ground, back = 'tunnel', len = 3, size = 4, style = null, old } = {}) {
+  const was = old || q, ek = q.edge; if (ek) { if (onMap(o, M, was) && M.e[ek] === 'vent') delete M.e[ek]; delete q.edge; } if (old && !ek) { const ok = nearEdge(M, ...toLocal(o, old.p[0], old.p[2]), { max: .5, face: Math.abs(old.r[1] % 180) === 90 ? 'v' : 'h' }); if (ok) fill(M, ok, coverRect(o, M, ok, old), false); }
+  const y = (q.p[1] - o.p[1]) / (o.s[1] || 1); if (y < 1.6 && !old) q.p[1] = o.p[1]; let c = coverRect(o, M, k, q); if (!old) fill(M, k, c, true); const H = holeAt(M, k, c.u, c.lo + (c.hi - c.lo) / 2, { w: c.w, h: c.hi - c.lo, floor: c.lo < .01, one: isOuter(M, k) && !ground }); if (!H) return null;
+  const [a, b, r] = edgePos(M, k), S = o.s[0] || 1, v = k[0] === 'h'; q.p = [r2(o.p[0] + (v ? H.u : a) * S), r2(o.p[1] + H.lo * (o.s[1] || 1)), r2(o.p[2] + (v ? b : H.u) * S)]; q.r = [0, Math.abs(q.r[1] % 180) === r ? q.r[1] : r, 0]; if (!q.comps.open) q.comps.open = { how: 'up', lock: 'none', ch: 'red', auto: false };
+  return drill(o, M, L, H, { back: ground ? 'none' : back, len, size, style });
+}

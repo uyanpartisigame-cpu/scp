@@ -1,5 +1,5 @@
 // Gerçekçi yapılar ve araçlar: içine girilen evler, duvar parçaları, yumuşak hatlı arabalar.
-import * as THREE from 'three';
+import { RELICS, relic } from './relic.js'; import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const HOUSES = { ev1: 'Tuğla ev', ev2: 'İki katlı ev', kulube: 'Ahşap kulübe', depo: 'Depo', apart: 'Üç katlı bina', kule: 'Gözetleme kulesi', duvar: 'Duvar (4 m)', duvarp: 'Pencereli duvar', duvark: 'Kapılı duvar', zemin: 'Zemin ve tavan (4 m)', cati: 'Çatı parçası', merdiven: 'Beton merdiven', tahtaduvar: 'Tahta siper', rampa: 'Tahta rampa', cit: 'Tahta çit', bariyer: 'Beton bariyer', kumtorba: 'Kum torbası siper', konteyner: 'Yük konteyneri' };
 class Build {
@@ -40,7 +40,7 @@ const MAKE = {
 const C = new Map(), D = Math.PI / 180, paint = (g, c) => { const k = new THREE.Color(c || '#ffffff'), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
 // dönen: { parts: [{ g, layer, tint }], boxes: [{ s, p, r }] }
 export function house(id) {
-  let h = C.get(id); if (h) return h; const b = new Build(); (MAKE[id] || MAKE.ev1)(b); const G = new Map(), put = (g, l, c) => { const k = l + '|' + (c ? 1 : 0); (G.get(k) || G.set(k, []).get(k)).push(paint(g, c)); }, rot = (g, r, p) => { if (r) g.rotateX(r[0] * D).rotateY(r[1] * D).rotateZ(r[2] * D); return g.translate(...p); };
+  if (RELICS[id]) return relic(id); let h = C.get(id); if (h) return h; const b = new Build(); (MAKE[id] || MAKE.ev1)(b); const G = new Map(), put = (g, l, c) => { const k = l + '|' + (c ? 1 : 0); (G.get(k) || G.set(k, []).get(k)).push(paint(g, c)); }, rot = (g, r, p) => { if (r) g.rotateX(r[0] * D).rotateY(r[1] * D).rotateZ(r[2] * D); return g.translate(...p); };
   for (const x of b.b) if (!x.hid) put(rot(new THREE.BoxGeometry(...x.s), x.r, x.p), x.l, x.l === 'glass' ? '#9db7c4' : x.c);
   const hull = []; for (const v of b.v) { if (v.bag) { const g = new THREE.SphereGeometry(.5, 10, 7); const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const f = a => Math.sign(a) * Math.pow(Math.abs(a) * 2, .55) / 2; P.setXYZ(i, f(P.getX(i)) * .62, f(P.getY(i)) * .23, f(P.getZ(i)) * .38); } g.computeVertexNormals(); g.rotateY(v.ry * D).translate(...v.p); put(g, v.l, v.c); continue; } const s = new THREE.Shape(); s.moveTo(-v.w / 2, 0); s.lineTo(v.w / 2, 0); s.lineTo(0, v.h); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: v.t, bevelEnabled: false }); g.translate(0, 0, -v.t / 2); g.rotateY(v.ry * D).translate(...v.p); const n = g.attributes.position.count; if (!g.index) g.setIndex([...Array(n).keys()]); hull.push(Float32Array.from(g.attributes.position.array)); put(g, v.l, v.c); }
   h = { parts: [...G].map(([k, l]) => { const g = mergeGeometries(l); l.forEach(x => x.dispose()); const [layer, t] = k.split('|'); return { g, layer, tint: t === '1' }; }), boxes: b.b.filter(x => x.solid), hull }; C.set(id, h); return h;

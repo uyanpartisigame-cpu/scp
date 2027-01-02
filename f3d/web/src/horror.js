@@ -6,11 +6,11 @@ import { sfx, music } from './audio.js';
 import { LINES } from './schema.js';
 import { roomAt } from './plan.js';
 import { KIT, animateRig, propGeometry, isMonster } from './models.js';
-import { MON_H } from './spooky.js';
+import { MON_H } from './spooky.js'; import { realArm } from './human.js';
 import { icon } from './icons.js';
 import { GLOW } from './stage.js';
 
-const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, a1 = new V3(), a2 = new V3(), a3 = new V3(), fw = new V3(), EU = new THREE.Euler(), DN = { x: 0, y: -1, z: 0 };
+const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, damp = THREE.MathUtils.damp, a1 = new V3(), a2 = new V3(), a3 = new V3(), fw = new V3(), EU = new THREE.Euler(), DN = { x: 0, y: -1, z: 0 }, QH = new THREE.Quaternion();
 const turn = (a, b, k, dt) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * (1 - Math.exp(-k * dt)); };
 const LNAME = c => LINES[c]?.[0] || '', CELL = .5;
 const HAND = { touch: 'Bas', hand: 'Uzanan elle bas', left: 'Sol elini uzat', right: 'Sağ elini uzat' };
@@ -41,12 +41,12 @@ export const Horror = {
   hStart() {
     const P = this.player; this.sig = {}; this.forced = new Set(); this.bag = []; this.partN = 0; this.charge = null; this.hands = null; this.nav = null; this.scareE = null; this.darkT = 0; this.chasing = false; this.heartT = 0; this.ui.querySelector('.paper').hidden = true; this.el.task.textContent = ''; this.ui.classList.remove('black');
     this.mons = this.ents.filter(e => e.comps.monster); this.links = this.ents.filter(e => e.o.ch); if (P) { P.torch = !!P.c.light; P.eye = 1.25; P.stam = 1; P.hid = null; P.crouch = false; }
-    this.stage.torch(!!P && (!!P.c.light || this.mons.length > 0 || this.ents.some(e => e.comps.item?.kind === 'light'))); if (P?.c.hands) this.makeHands();
+    this.stage.torch(!!P && (!!P.c.light || this.mons.length > 0 || this.ents.some(e => e.comps.item?.kind === 'light'))); if (P?.c.hands) this.makeHands(); if (P?.c.arms) this.makeArms();
     if (this.mons.length) { const m = this.mons[0]; this.nav = new Nav(this, m); for (const e of this.mons) this.monInit(e); }
     for (const e of this.ents) { if (e.comps.open) { e.k = e.goal = 0; } if (e.comps.button || e.comps.power || e.comps.open) this.setSig(e); }
     for (const ch in LINES) this.sig[ch] = false; this.links.forEach(e => this.lit(e, !!e.o.inv));
   },
-  hFree() { if (this.hands) for (const h of this.hands) { for (const m of [h.gun, h.hand, h.rope]) { m.removeFromParent(); m.geometry?.dispose(); } } this.hands = null; this.noteSnd?.pause(); this.noteSnd = null; this.stage.torch(false); },
+  hFree() { this.arms?.root.removeFromParent(); this.arms = null; if (this.hands) for (const h of this.hands) { for (const m of [h.gun, h.hand, h.rope]) { m.removeFromParent(); m.geometry?.dispose(); } } this.hands = null; this.noteSnd?.pause(); this.noteSnd = null; this.stage.torch(false); },
 
   // ---------- renk hatları
   setSig(e) { const m = e.r.userData.sig; if (!m) return; const c = e.comps, on = c.open ? !this.locked(e) : e.on, col = on ? '#5dff7a' : LINES[(c.open || c.button || c.power).ch]?.[1]; if (e.lc !== col) { e.lc = col; m.geometry = propGeometry('sphere', col); } },
@@ -101,6 +101,7 @@ export const Horror = {
     if (c.button) return b2(c.button, e, this.partN); if (c.power) return c.power.role === 'src' ? 'Elektriği al' : 'Elektriği ver'; if (c.item) return 'Al'; if (c.note) return 'Oku'; if (c.hide) return 'Saklan'; if (c.npc) return 'Konuş'; return 'Kullan';
   },
   hUse(e) {
+    if (this.arms) this.arms.use = 1;
     const c = e.comps; if (c.open) this.useDoor(e); else if (c.button) this.press(e); else if (c.power) this.electric(e); else if (c.item) this.take(e); else if (c.note) this.read(e); else if (c.hide) this.hide1(e);
   },
   read(e) { const p = this.ui.querySelector('.paper'), n = e.comps.note; p.hidden = false; p.classList.toggle('tp', e.o.type === 'tape'); p.querySelector('div').textContent = n.text || ''; this.talk = { l: [], i: 0 }; sfx('swing', .6); this.noteSnd?.pause(); if (n.file) { this.noteSnd = new Audio(this.stage.host.url(this.project.id, n.file)); this.noteSnd.volume = this.set.vol; this.noteSnd.play().catch(() => { }); } },
@@ -128,6 +129,20 @@ export const Horror = {
       const rope = new THREE.Mesh(propGeometry('cylinder', '#22262f'), this.stage.mat({})); rope.visible = false; this.stage.scene.add(gun, hand, rope); for (const m of [gun, hand, rope]) m.frustumCulled = false; return { n, s, c, gun, hand, rope, st: 'rest', p: new V3(), to: new V3() };
     });
   },
+  // ---------- gerçek insan elleri (gözünden kamerada). Uzanan eller açıksa kol uzayıp yakalar.
+  makeArms() {
+    const P = this.player, look = P.o.look, root = new THREE.Group(), A = this.arms = { root, side: [], use: 0, t: 0 }, std = !!this.stage.q.std, dirty = P.c.arms === 'dirty'; root.visible = false; this.stage.scene.add(root);
+    const poses = ['rest', 'reach', 'grip']; A.sleeve = (q, L) => { for (const p in q.g) { const m = q.g[p]; if (!m.visible) continue; if (L && !q.rope) { const [, cl] = m.children; q.rope = new THREE.Mesh(new THREE.CylinderGeometry(.03, .044, 1, 14, 1, true).rotateX(Math.PI / 2), cl.material); q.rope.frustumCulled = false; q.root.add(q.rope); } } if (q.rope) { const Z = A.len * .8; q.rope.visible = L > Z + .05; q.rope.scale.set(1, 1, Math.max(.01, L - Z)); q.rope.position.set(0, 0, Z + (L - Z) / 2); } }; A.ready = Promise.all([-1, 1].flatMap(s => poses.map(p => realArm(look, s, p, std, dirty).then(g => { (A.side[s < 0 ? 0 : 1] ||= { s, g: {} }).g[p] = g; })))).then(() => { if (this.arms !== A) return; A.on = true; for (const q of A.side) { q.root = new THREE.Group(); for (const p of poses) q.root.add(q.g[p]); root.add(q.root); } A.len = A.side[0].g.rest.userData.len; A.mat = A.side[0].g.rest.children[1].material; const { P: p, cyl } = KIT; A.torch = new THREE.Mesh(KIT.join([p(cyl(.017, .017, .16, 14), '#2a2c30', [0, 0, 0], [Math.PI / 2, 0, 0]), p(cyl(.028, .018, .05, 16), '#2a2c30', [0, 0, -.1], [-Math.PI / 2, 0, 0]), p(cyl(.025, .025, .004, 16), '#fff4d0', [0, 0, -.126], [Math.PI / 2, 0, 0]), p(cyl(.019, .019, .012, 14), '#8b8f94', [0, 0, -.06], [Math.PI / 2, 0, 0])]), this.stage.mat({ pure: 1, rough: .35, metal: .3 })); A.torch.frustumCulled = false; A.side[1].root.add(A.torch); }).catch(e => console.error('Eller kurulamadı', e));
+  },
+  armsStep(dt, show) {
+    const A = this.arms; if (!A?.on) return; const P = this.player, c = this.stage.camera, H = this.hands, on = show && P.c.cam === 'first' && !this.gun && !P.sh?.build && !P.swim; A.root.visible = on; if (!on) return; A.t += dt; A.use = Math.max(0, A.use - dt * 2.4); A.root.position.copy(c.position); A.root.quaternion.copy(c.quaternion);
+    const b = P.bob || 0, k = this.sway || 0, run = Math.min(1, Math.hypot(P.vel.x, P.vel.z) / (P.c.speed * 1.5)) * k, torch = !!(P.c.light && P.torch), u = Math.sin(Math.min(1, A.use) * Math.PI); this.sway = damp(k, Math.hypot(P.vel.x, P.vel.z) > .5 && P.ground ? 1 : 0, 8, dt);
+    for (const q of A.side) { const s = q.s, h = H?.[s < 0 ? 0 : 1], out = h && h.st !== 'rest', hold = s > 0 && torch && !h, pose = hold ? 'grip' : out || s < 0 && u > .25 ? h?.st === 'back' && (h.grab || h.pull) ? 'grip' : 'reach' : 'rest'; for (const p in q.g) q.g[p].visible = p === pose; if (s > 0) A.torch.visible = hold; const R = q.root, ph = b + (s > 0 ? Math.PI : 0), br = Math.sin(A.t * 1.6 + s) * .004; q.lift = damp(q.lift ?? 0, hold || h || u > .05 ? 1 : 0, 9, dt);
+      R.scale.set(1, 1, 1); if (out) { const p = a1.copy(h.p).sub(c.position).applyQuaternion(QH.copy(c.quaternion).invert()); R.position.copy(p); a2.set(s * .2, -.3, .1).sub(p); const L = a2.length(); R.quaternion.setFromUnitVectors(a3.set(0, 0, 1), a2.normalize()); R.children.forEach(g => g.scale?.set(1, 1, 1)); A.sleeve(q, L); continue; }
+      A.sleeve(q, 0); const l = q.lift; R.position.set(s * (.17 + .035 * (1 - l)) + Math.sin(ph) * .01 * k, -.19 - .045 * (1 - l) + br - Math.abs(Math.cos(b)) * .016 * k + Math.sin(ph) * .03 * run, -.34 + Math.sin(ph) * .055 * run * (hold ? .3 : 1)); EU.set(.34 - .16 * l + (hold ? -.16 : 0) + br * 2, s * .22, s * (hold ? -.35 : .5 - .3 * l), 'YXZ'); R.quaternion.setFromEuler(EU); if (s < 0 && !h && u) { R.position.lerp(a1.set(-.05, -.09, -.52), u); R.quaternion.slerp(QH.setFromEuler(EU.set(.12, -.16, -.25, 'YXZ')), u); }
+      if (hold) { A.torch.position.set(-s * .012, -.038, -.088); A.torch.rotation.set(-.14, 1.25 * 0, 0); }
+    }
+  },
   handable(e) { const c = e.comps; return e.shown && e.alive && (c.button && c.button.how !== 'step' || c.item || c.power || c.open || e.dyn || c.breakable || e.o.rules.some(u => u.on === 'hit')); },
   aimAt() { // nişangâhın altındaki nesne; biraz yanından geçse de yakalar
     const c = this.stage.camera, o = c.position; c.getWorldDirection(fw); const hit = this.ray(o, fw, 13, this.player); let best = null, bs = 1e9; for (const e of this.ents) { if (!this.handable(e) || e.comps.open && hit?.e !== e) continue; e.r.updateWorldMatrix(true, false); const p = e.box.getCenter(new V3()).applyMatrix4(e.r.matrixWorld), v = a1.copy(p).sub(o), L = v.length(); if (L > 13) continue; const a = v.angleTo(fw); if (a > .11 + .25 / L && hit?.e !== e) continue; const h = this.ray(o, a2.copy(v).divideScalar(L), L, this.player); if (h && h.e !== e && h.t < L - .35) continue; const s = a * 8 + L * .05; if (s < bs) { bs = s; best = { e, p }; } }
@@ -138,7 +153,7 @@ export const Horror = {
     const e = h.e; if (!e || !e.alive) { sfx('click', .7); return; } const c = e.comps; sfx('hit', .5); if (c.button) this.press(e, h.n); else if (c.power) this.electric(e); else if (c.item) { h.grab = e; } else if (c.open) this.useDoor(e); else if (e.dyn) { h.pull = e; } else if (c.breakable) this.damage(e, 1); this.fireOn(e, 'hit'); this.call(e, 'onHit');
   },
   handsStep(dt) {
-    const H = this.hands; if (!H) return; const P = this.player, c = this.stage.camera, first = P.c.cam === 'first', show = !P.hid && !P.dying && !this.car, b = P.bob || 0, amp = Math.hypot(P.vel.x, P.vel.z) > .5 && P.ground ? 1 : 0; this.sway = damp(this.sway || 0, amp, 8, dt);
+    const H = this.hands; if (!H) return this.armsStep(dt, this.player && !this.player.hid && !this.player.dying && !this.car); const P = this.player, c = this.stage.camera, first = P.c.cam === 'first', show = !P.hid && !P.dying && !this.car, b = P.bob || 0, amp = Math.hypot(P.vel.x, P.vel.z) > .5 && P.ground ? 1 : 0; this.sway = damp(this.sway || 0, amp, 8, dt);
     for (const h of H) {
       h.gun.visible = h.hand.visible = show; if (!show) { h.rope.visible = false; h.st = 'rest'; h.grab = h.pull = null; continue; }
       const base = first ? a1.set(h.s * .25 + Math.sin(b) * .012 * this.sway, -.2 - Math.abs(Math.cos(b)) * .014 * this.sway, -.4).applyQuaternion(c.quaternion).add(c.position) : a1.set(h.s * .42, .72, .25).applyAxisAngle(a2.set(0, 1, 0), P.face).add(P.pos), q = first ? c.quaternion : h.hand.quaternion.setFromEuler(EU.set(0, P.face + Math.PI, 0)); h.gun.position.copy(base); h.gun.quaternion.copy(q); if (first) h.gun.scale.setScalar(.55);
@@ -147,6 +162,7 @@ export const Horror = {
       else { const d = a3.copy(rest).sub(h.p), L = d.length(), s = (h.pull ? 9 : 24) * dt; if (L <= s + .05) { h.st = 'rest'; if (h.grab?.alive) this.take(h.grab); h.grab = h.pull = null; } else h.p.addScaledVector(d, s / L); if (h.grab?.alive) h.grab.r.position.copy(h.p).y -= .2; if (h.pull?.alive && h.pull.body) { const e = h.pull, t = e.body.translation(), v = new V3(h.p.x - t.x, h.p.y - t.y, h.p.z - t.z).multiplyScalar(7); if (v.length() > 11) v.setLength(11); e.body.setLinvel(v, true); if (P.pos.distanceTo(t) < 2) { h.pull = null; } } }
       h.hand.position.copy(h.p); h.hand.scale.setScalar(first ? h.st === 'rest' ? .6 : 1.1 : 1); const away = h.p.distanceTo(rest); h.rope.visible = away > .05; if (h.rope.visible) { h.rope.position.copy(h.p).add(rest).multiplyScalar(.5); h.rope.quaternion.setFromUnitVectors(a3.set(0, 1, 0), a1.copy(h.p).sub(rest).normalize()); h.rope.scale.set(.022, away, .022); } if (this.charge && Math.random() < dt * 9) this.burst(h.p, LINES[this.charge.ch][1], 1, .3);
     }
+    if (this.arms?.on) { if (first) for (const h of H) { h.gun.visible = h.hand.visible = h.rope.visible = false; } this.armsStep(dt, show); }
     if (first && (this.aimT = (this.aimT || 0) - dt) < 0) { this.aimT = .12; this.el.cross.classList.toggle('on', show && !!this.aimAt().e); }
   },
 
@@ -154,8 +170,9 @@ export const Horror = {
   monInit(e) { const c = e.comps.monster; e.awake = !c.sleep; e.st = 'roam'; e.D = new Int16Array(this.nav.free.length); e.ft = 0; e.goalK = -1; e.dir = e.r.rotation.y; e.sees = false; e.look = 0; if (!e.blob) this.addBlob(e); },
   wake(e) { if (e.awake || !e.comps.monster) return; e.awake = true; sfx('growl', Math.max(.35, this.near01(e, 30))); },
   monGoal(e, x, z) { const k = this.nav.near(x, z); if (k < 0) return false; this.nav.refresh(this); this.nav.flow(k, e.D); e.goalK = k; e.done = false; return e.D[this.nav.near(e.r.position.x, e.r.position.z)] >= 0; },
+  monH(e, d = 1.15) { const g = e.r.userData.rigRoot, h = g?.userData.human; return h ? (h.wp[h.id.head].y + .07) * e.homeS.y : (MON_H[e.o.type] || d) * e.homeS.y; },
   monSees(e) {
-    const P = this.player, c = e.comps.monster; if (!P || P.dying || this.car || P.hid && !P.seenIn) return false; const h = (MON_H[e.o.type] || 1.3) * e.homeS.y, dx = P.pos.x - e.r.position.x, dz = P.pos.z - e.r.position.z, d = Math.hypot(dx, dz), R = c.range * (P.crouch ? .55 : 1) * (P.torch || this.sc.env.sky !== 'dark' ? 1 : .7); if (d > R || Math.abs(P.pos.y - e.r.position.y) > 4) return false;
+    const P = this.player, c = e.comps.monster; if (!P || P.dying || this.car || P.hid && !P.seenIn) return false; const h = this.monH(e, 1.3), dx = P.pos.x - e.r.position.x, dz = P.pos.z - e.r.position.z, d = Math.hypot(dx, dz), R = c.range * (P.crouch ? .55 : 1) * (P.torch || this.sc.env.sky !== 'dark' ? 1 : .7); if (d > R || Math.abs(P.pos.y - e.r.position.y) > 4) return false;
     if (d > 2.2 && e.st !== 'hunt') { let a = Math.atan2(dx, dz) - e.dir; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); if (a > 1.15) return false; } const o = a1.copy(e.r.position).setY(e.r.position.y + h), v = a2.copy(P.pos).setY(P.pos.y + P.eye * .9).sub(o), L = v.length(), r = this.ray(o, v.divideScalar(L), L, e); return !r || r.t > L - .4 || r.e === P.hid;
   },
   monStep(e, dt) {
@@ -181,13 +198,13 @@ export const Horror = {
     const P = this.player; P.dying = true; P.vel.set(0, 0, 0); this.unhide(); if (this.hands) this.hands.forEach(h => { h.st = 'rest'; }); this.scareE = e; this.scareT = 0; const on = e.comps.monster.scare !== false; this.camFrom = this.stage.camera.position.clone(); e.dir = Math.atan2(P.pos.x - e.r.position.x, P.pos.z - e.r.position.z); if (on) { sfx('scream'); this.shake = 1.2; this.stage.host.vibrate?.(400); } else sfx('hurt'); for (const q of [...this.ents]) this.fireOn(q, 'caught');
     this.after(on ? 1.35 : .5, () => { this.ui.classList.add('black'); this.after(.9, () => { this.scareE = null; P.dying = false; this.ui.classList.remove('black'); P.hp--; if (P.hp <= 0) return this.end('lose', 'Yakalandın!'); this.setCrouch(false); this.teleport(P.spawn); P.inv = 2.5; P.seenIn = false; for (const m of this.mons) { m.r.position.copy(m.home); m.dir = m.homeR.y; m.st = 'roam'; m.goalK = -1; m.sees = false; m.pause = 2; } this.camInit(); this.message(`Kalan hak: ${P.hp}`); }); });
   },
-  scareCam(dt) { const e = this.scareE, c = this.stage.camera; if (!e || e.comps.monster.scare === false) return false; this.scareT += dt; const h = (MON_H[e.o.type] || 1.15) * e.homeS.y, head = a1.copy(e.r.position).setY(e.r.position.y + h), f = a2.set(Math.sin(e.dir), 0, Math.cos(e.dir)), k = Math.min(1, this.scareT / .14), j = Math.max(0, 1 - this.scareT) * .05; a3.copy(head).addScaledVector(f, (isMonster(e.o.type) ? 1.15 : .95) * e.homeS.x - Math.min(.2, this.scareT * .2)).setY(head.y - .03); c.position.copy(this.camFrom).lerp(a3, k); c.position.x += Math.sin(this.t * 90) * j; c.position.y += Math.cos(this.t * 77) * j; c.lookAt(head); this.monPose(e, 'scare', 1); this.stage.focus.copy(c.position); return true; },
+  scareCam(dt) { const e = this.scareE, c = this.stage.camera; if (!e || e.comps.monster.scare === false) return false; this.scareT += dt; const h = this.monH(e), f = a2.set(Math.sin(e.dir), 0, Math.cos(e.dir)), H = e.r.userData.rigRoot?.userData.human, fz = H ? H.wp[H.id.head].z + .05 : 0, head = a1.copy(e.r.position).setY(e.r.position.y + h).addScaledVector(f, fz * e.homeS.x), k = Math.min(1, this.scareT / .14), j = Math.max(0, 1 - this.scareT) * .05; a3.copy(head).addScaledVector(f, (H ? .56 : isMonster(e.o.type) ? 1.15 : .95) * e.homeS.x - Math.min(.2, this.scareT * .2)).setY(head.y - .03); c.position.copy(this.camFrom).lerp(a3, k); c.position.x += Math.sin(this.t * 90) * j; c.position.y += Math.cos(this.t * 77) * j; c.lookAt(head); this.monPose(e, 'scare', 1); this.stage.focus.copy(c.position); return true; },
 
   // ---------- her kare
   hStep(dt) {
     const P = this.player, st = this.stage, E = this.el; if (!P) return; const first = P.c.cam === 'first', sp = st.spot, c = st.camera; if (this.charge && (this.charge.t -= dt) <= 0) { this.charge = null; sfx('zap', .5); this.message('Elektrik bitti. Yeniden al'); }
     this.darkT = Math.max(0, this.darkT - dt); if (this.darkT > 0) st.lightPool.forEach(l => { l.intensity = 0; if (l.userData) l.userData.k = 0; }); st.lightsOff = this.darkT > 0;
-    if (sp) { const f = this.scareE; c.getWorldDirection(fw); if (first || f) { sp.position.copy(c.position).addScaledVector(a1.set(1, 0, 0).applyQuaternion(c.quaternion), f ? 0 : .06); if (!f) sp.position.addScaledVector(fw, .3); } else { fw.set(Math.sin(P.face), -.12, Math.cos(P.face)); sp.position.copy(P.pos).setY(P.pos.y + 1); } sp.target.position.copy(sp.position).addScaledVector(fw, 8); const on = f ? 9 : P.torch && !P.hid ? 46 : 0; sp.intensity = on * (this.chasing && Math.sin(this.t * 23) > .93 ? .3 : 1); sp.angle = f ? .8 : .52; }
+    if (sp) { const f = this.scareE; c.getWorldDirection(fw); if (first || f) { sp.position.copy(c.position).addScaledVector(a1.set(1, 0, 0).applyQuaternion(c.quaternion), f ? 0 : .06); if (!f) sp.position.addScaledVector(fw, .3); } else { fw.set(Math.sin(P.face), -.12, Math.cos(P.face)); sp.position.copy(P.pos).setY(P.pos.y + 1); } sp.target.position.copy(sp.position).addScaledVector(fw, 8); const on = f ? 9 : P.torch && !P.hid ? 46 : 0; sp.intensity = on * (this.chasing && Math.sin(this.t * 23) > .93 ? .3 : 1); if (this.scareE && sp) sp.intensity *= .22; sp.angle = f ? .8 : .52; }
     let hunt = false, nd = 1e9; for (const m of this.mons) if (m.shown && m.alive && m.awake) { if (m.st === 'hunt') hunt = true; nd = Math.min(nd, m.r.position.distanceTo(P.pos)); } if (hunt !== this.chasing && !this.scareE) { this.chaseT = (this.chaseT || 0) + dt; if (hunt || this.chaseT > 2) { this.chasing = hunt; this.chaseT = 0; music(hunt ? 'chase' : this.sc.env.music); } } else this.chaseT = 0;
     if (nd < 13 && !P.dying) { this.heartT -= dt; if (this.heartT < 0) { this.heartT = .5 + nd * .07; sfx('heart', clamp(1.1 - nd / 13, .1, .9)); } }
     this.handsStep(dt); const act = this.useE && !this.talk && !this.car ? this.useE : null, lab = P.hid ? 'Çık' : act && (first || this.label(act) !== 'Kullan') && !act.comps.npc ? this.label(act) : ''; if (lab !== this.labN) { this.labN = lab; E.lab.textContent = lab; E.lab.classList.toggle('on', !!lab); } E.cross.hidden = !first || !!P.hid || P.dying; this.ui.classList.toggle('boo', !!this.scareE); this.ui.classList.toggle('hid', !!P.hid && !P.dying);

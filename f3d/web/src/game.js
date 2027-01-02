@@ -57,7 +57,7 @@ export class Game {
   refreshVisuals() {
     const st = this.stage; st.applyEnv(this.sc.env); this.uninstance(); const std = st.q;
     st.root.traverse(m => { if (m.userData.mapSpec) { m.material = st.mat(m.userData.mapSpec); m.castShadow = !!std.shadow; return; } if (!m.isMesh || !m.userData.spec) return; const s = m.userData.spec; if (s.type === 'terrain') m.material = st.terrainMat(); else { m.material = st.mat(s.type === 'zone' ? { alpha: .3 } : GLOW[s.type] && !s.emis ? { ...s, emis: GLOW[s.type] } : s); if (isProp(s.type)) m.geometry = propGeometry(s.type, s.color); } m.castShadow = !!std.shadow && !s.noShadow; });
-    if (st.spot) { st.torch(true); } this.hands?.forEach(h => { h.gun.material = h.hand.material = st.mat({ rough: .5 }); h.rope.material = st.mat({}); }); setTimeout(() => this.links?.forEach(e => this.lit(e, !e.r.userData.off))); st.killGrass(); const t = this.sc.objects.find(o => o.type === 'terrain'); if (t && this.sc.env.grass !== false) { const r = st.byId.get(t.id); r && st.makeGrass(r.userData.t, r); } this.instance();
+    if (st.spot) { st.torch(true); } this.hands?.forEach(h => { h.gun.material = h.hand.material = st.mat({ rough: .5 }); h.rope.material = st.mat({}); }); if (this.arms) { this.arms.root.removeFromParent(); this.makeArms(); } setTimeout(() => this.links?.forEach(e => this.lit(e, !e.r.userData.off))); st.killGrass(); const t = this.sc.objects.find(o => o.type === 'terrain'); if (t && this.sc.env.grass !== false) { const r = st.byId.get(t.id); r && st.makeGrass(r.userData.t, r); } this.instance();
   }
 
   // ---------- sahne başlatma

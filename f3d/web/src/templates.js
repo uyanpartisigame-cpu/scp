@@ -3,7 +3,7 @@ import { makeObject, newProject, newScene } from './schema.js';
 import { newTerrain, packTerrain, terrainHeight } from './stage.js';
 import { rng } from './models.js';
 import { makeWorld } from './world.js';
-import { house, school, maze, waterpark } from './maps.js';
+import { house, hospital, school, maze, waterpark } from './maps.js';
 import { newGame } from './newgame.js'; import { factory, horrorBlank } from './factory.js';
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const hill = (x, z, cx, cz, r, h) => h * ss(r, r * .35, Math.hypot(x - cx, z - cz));
@@ -70,6 +70,7 @@ export const TEMPLATES = [
   ['outpost', 'Karakol Baskını', 'Gerçekçi: sonbahar ormanında nişancı görevi', () => newGame({ style: 'real', kind: 'shooter', place: 'autumn', seed: 5, name: 'Karakol' }).scenes, ['t-outpost']],
   ['adventure', 'Ayı Macerası', 'Ada, düşmanlar, altınlar ve iki bölüm', () => [island(), sky()], ['bear', '#3d9be0', '#7fd05a']],
   ['factory', 'Oyuncak Fabrikası', 'Korku: canavardan saklan, elektriği aç, kaç', () => [factory()], ['grin', '#0d0b16', '#5a2f4f']],
+  ['hospital', 'Terk Edilmiş Hastane', 'Gerçekçi korku: hortlak, uzun adam ve paslı koğuşlar', () => [hospital()], ['t-hospital']],
   ['house', 'Perili Ev', 'Korku: gözünü gölgeden ayırma, yüz, anahtarı al', () => [house()], ['stalker', '#0d0b16', '#3a4a6b']],
   ['school', 'Gece Okulu', 'Korku: üç düğmeyi bul, palyaçodan kaç', () => [school()], ['clown', '#101a2b', '#3f7a6b']],
   ['maze', 'Labirent', 'Korku: karanlık yollar, üç sigorta', () => [maze()], ['grin', '#121a16', '#8f3a3a']],

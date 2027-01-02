@@ -1,5 +1,5 @@
 // Görüntü katmanı: kalite seviyeleri, gökyüzü, ışık, su, arazi, çim, malzemeler ve nesne kurma.
-import * as THREE from 'three';
+import { grime } from './relic.js'; import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -64,6 +64,7 @@ export function updateTerrain(g, t) {
   col.needsUpdate = true; paintAttr(g, t); g.computeBoundingSphere(); g.computeBoundingBox();
 }
 
+const LOOKS = { gloss: { pure: 1, rough: .12, metal: 0 }, mirror: { pure: 1, rough: .06, metal: .85, side: 2 }, lit: { pure: 1, emis: 1.6 }, screen: { pure: 1, emis: .9, rough: .1 } };
 export class Stage {
   constructor(canvas, host) {
     this.host = host; this.pid = '';
@@ -178,13 +179,14 @@ export class Stage {
   }
   mat(o = {}) {
     const real = this.sty === 'real', ly = o.surf || (real && !o.tex ? patLayer(o.pat) : ''), rs = !o.pure && !o.tex && (o.alpha ?? 1) >= 1 && (ly || real && !o.pat && !(o.emis > .6)), kd = rs && !ly ? kindOf(o.type) : ''; if (rs && !real) this.needTex();
-    const k = [this.sty, rs ? ly + kd + !!(o.surfC || !o.surf) + !!o.type : '', o.pat || '', o.tex || '', o.rep || 1, o.rough ?? .75, o.metal || 0, o.emis || 0, o.alpha ?? 1, o.pure ? 'p' + (o.side || 0) : ''].join('|'); let m = this.mats.get(k); if (m) return m;
+    const k = [this.sty, rs ? ly + kd + !!(o.surfC || !o.surf) + !!o.type : '', o.pat || '', o.tex || '', o.rep || 1, o.rough ?? .75, o.metal || 0, o.emis || 0, o.alpha ?? 1, o.pure ? 'p' + (o.side || 0) : '', o.rust || 0, o.blood || 0].join('|'); let m = this.mats.get(k); if (m) return m;
     const c = { vertexColors: true, flatShading: this.sty === 'flat', transparent: (o.alpha ?? 1) < 1, opacity: o.alpha ?? 1 };
     if (o.tex) { c.map = this.texture(o.tex); if ((o.rep || 1) !== 1) { c.map = c.map.clone(); c.map.repeat.set(o.rep, o.rep); } }
     m = this.q.std ? new THREE.MeshStandardMaterial({ ...c, roughness: o.rough ?? .75, metalness: o.metal || 0 }) : new THREE.MeshLambertMaterial(c);
     if (rs) { const a = { layer: ly, kind: kd, std: !!this.q.std, tint: !!(o.surfC || !o.surf), emis: o.emis || 0, sharp: !!o.surf && ['box', 'ramp', 'stairs'].includes(o.type) || !!o.pat }; m.onBeforeCompile = s => { realSurface(s, a); if (this.sty === 'retro') retroShader(s); }; m.customProgramCacheKey = () => 'r' + JSON.stringify(a) + this.sty; }
     else if (o.emis || o.pat) { const e = o.emis || 0, pt = o.pat && patTexture(o.pat); m.onBeforeCompile = s => { if (pt) { s.uniforms.pTex = { value: pt }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPp,vPn;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvPp=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz))*position*${(1 / (PAT_M[o.pat] || 1)).toFixed(4)};vPn=objectNormal;`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPp,vPn;uniform sampler2D pTex;').replace('#include <color_fragment>', '#include <color_fragment>\nvec3 pa=abs(vPn);vec2 pu=pa.y>max(pa.x,pa.z)?vPp.xz:pa.x>pa.z?vPp.zy:vPp.xy;diffuseColor.rgb*=texture2D(pTex,pu).rgb*1.12;'); } s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${(+e).toFixed(2)};`); }; m.customProgramCacheKey = () => 'e' + e + (o.pat || ''); }
     if (this.sty === 'retro' && !rs) { const f = m.onBeforeCompile, k0 = m.customProgramCacheKey?.() || ''; m.onBeforeCompile = (s, r) => { f?.(s, r); retroShader(s); }; m.customProgramCacheKey = () => 'px' + (o.emis || 0) + (o.pat || '') + String(k0).length; }
+    if (o.rust > 0 || o.blood > 0) grime(m, { rust: +o.rust || 0, blood: +o.blood || 0, metal: (o.surf || ly) === 'metal' || !o.surf && kindOf(o.type) === 'm', std: !!this.q.std });
     this.mats.set(k, m); return m;
   }
   terrainMat() {
@@ -270,13 +272,13 @@ export class Stage {
     if (real && AS_TREE[o.type] && !o.tex && !o.surf) { put(...AS_TREE[o.type]); return r; }
     if (o.type === 'rmodel') { model(o.model || 'rock1'); return r; }
     if (real && ROCKS[o.type] && !o.tex && !o.surf) { const g = propGeometry(o.type, o.color); g.boundingBox || g.computeBoundingBox(); model(ROCKS[o.type], g.boundingBox); return r; }
-    if (o.type === 'rbuild') { const h = house(o.model || 'ev1'); for (const x of h.parts) { const wl = ['brick', 'brickw', 'planks', 'plaster', 'concrete', 'metal'].includes(x.layer), sp = x.layer === 'glass' ? { pure: 1, rough: .08, metal: .4, alpha: .38 } : { surf: wl && o.surf || x.layer, surfC: wl && (o.surf || o.surfC) ? o.surfC : x.tint, rough: .75, pat: '', type: 'box' }, m = new THREE.Mesh(x.g, this.mat(sp)); m.castShadow = x.layer !== 'glass' && !!this.q.shadow; m.receiveShadow = true; m.userData.mapSpec = sp; r.add(m); } r.userData.house = h; return r; }
+    if (o.type === 'rbuild') { const h = house(o.model || 'ev1'); for (const x of h.parts) { const wl = ['brick', 'brickw', 'planks', 'plaster', 'concrete', 'metal'].includes(x.layer), sp = x.layer === 'glass' ? { pure: 1, rough: .08, metal: .4, alpha: .38 } : LOOKS[x.layer] ? LOOKS[x.layer] : { rust: Math.min(1, (x.rust || 0) * (o.rust ?? 1) + (x.rust == null ? o.rust || 0 : 0)), blood: (x.blood || 0) * (o.blood ?? 1), surf: wl && o.surf || x.layer, surfC: wl && (o.surf || o.surfC) ? o.surfC : x.tint, rough: .75, pat: '', type: 'box' }, m = new THREE.Mesh(x.g, this.mat(sp)); m.castShadow = x.layer !== 'glass' && !!this.q.shadow; m.receiveShadow = true; m.userData.mapSpec = sp; r.add(m); } r.userData.house = h; return r; }
     if (o.type === 'rcar' || real && CARS.includes(o.type)) { const k = o.type === 'rcar' ? o.model || 'car' : o.type, sp = { pure: 1, rough: .26, metal: .35 }, g = carRig(k, o.color || { car: '#a3161c', racecar: '#d8a012', truck: '#2b4a6b' }[k], this.mat(sp)); g.traverse(m => { if (m.isMesh) { cast(m); m.userData.mapSpec = sp; } }); r.add(g); r.userData.rigRoot = g; return r; }
     if (o.type === 'gun' && (o.model === 'ammo' || o.model === 'wood')) { const am = o.model === 'ammo', sp = { surf: am ? 'metal' : 'planks', surfC: am ? '#6f7a4a' : '#d9b07a', type: 'box', pat: '' }; for (const [a, b, c, x, y, z] of am ? [[.5, .28, .3, 0, .14, 0], [.52, .06, .32, 0, .3, 0]] : [0, 1, 2, 3].map(i => [1.1, .09, .2, (i % 2) * .06, .05 + i * .09, (i % 2 ? .1 : -.06)])) { const m = cast(new THREE.Mesh(new THREE.BoxGeometry(a, b, c), this.mat(sp))); m.position.set(x, y, z); m.userData.mapSpec = sp; r.add(m); } return r; }
     if (o.type === 'gun') { const g = gunMesh(o.model || 'rifle', this); g.traverse(m => m.isMesh && keep(m)); const k = new THREE.Group(); k.add(g); g.scale.setScalar(1.35); g.position.y = .35; r.add(k); return r; }
     if (o.type === 'human') { r.userData.ready = makeHuman(o.look, !!this.q.std).then(h => { h.traverse(m => { if (m.isMesh) { const c = m.castShadow; keep(m, c); m.userData.hum = true; } }); h.userData.clock = () => this.time.value; r.add(h); r.userData.rigRoot = h; (this.crowd ||= new Set()).add(h); r.updateMatrixWorld(true); this.onAsync?.(o, r); }).catch(e => console.error('İnsan kurulamadı', e)); return r; }
     if (o.type === 'terrain') { const t = r.userData.t = unpackTerrain(o.terrain), m = new THREE.Mesh(terrainGeometry(t), this.terrainMat()); m.userData.own = true; m.receiveShadow = true; m.castShadow = !!this.q.shadow; r.add(m); this.killGrass(); if (this.env.grass !== false) this.makeGrass(t, r); }
-    else if (o.type === 'map') { const top = []; for (const x of mapGeometries(o.map)) { const sp = { pat: x.pat, rough: .85 }, m = cast(new THREE.Mesh(x.g, this.mat(sp))); m.userData.own = true; m.userData.spec = null; m.userData.mapSpec = sp; if (x.top) { m.userData.top = true; top.push(m); const rc = m.raycast; m.raycast = function (...a) { if (this.visible) rc.apply(this, a); }; } r.add(m); } r.userData.top = top; r.userData.topY = o.map.h; (this.roofs ||= new Set()).add(r); }
+    else if (o.type === 'map') { const top = []; for (const x of mapGeometries(o.map)) { const sp = { pat: x.pat, rough: .85, rust: o.rust || 0, blood: o.blood || 0 }, m = cast(new THREE.Mesh(x.g, this.mat(sp))); m.userData.own = true; m.userData.spec = null; m.userData.mapSpec = sp; if (x.top) { m.userData.top = true; top.push(m); const rc = m.raycast; m.raycast = function (...a) { if (this.visible) rc.apply(this, a); }; } r.add(m); } r.userData.top = top; r.userData.topY = o.map.h; (this.roofs ||= new Set()).add(r); }
     else if (o.type === 'pond') { this.waterU.col.value.set(this.env.water ? this.env.waterColor : o.color).multiplyScalar(this.env.sky === 'dark' && this.playing ? .3 : 1); const m = new THREE.Mesh(POND, this.waterMat); r.add(m); }
     else if (isProp(o.type)) { r.add(cast(new THREE.Mesh(propGeometry(o.type, o.color), this.mat(o.type === 'zone' ? { alpha: .3, emis: .5 } : GLOW[o.type] && !o.emis ? { ...o, emis: GLOW[o.type] } : o)))); if (LAMPS[o.type]) this.lamps.push(r); }
     else if (isRig(o.type) && o.type !== 'human' && o.type !== 'rcar') { const g = makeRig(o.type, o.color, this.mat(o), o.look); g.traverse(m => m.isMesh && cast(m)); r.add(g); r.userData.rigRoot = g; }

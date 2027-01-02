@@ -2,7 +2,7 @@
 import { makeObject, newScene } from './schema.js';
 import { newTerrain, packTerrain } from './stage.js';
 import { rng } from './models.js';
-import { HEROES } from './hero.js';
+import { HEROES } from './hero.js'; import { PEOPLE, MONSTERS } from './human.js'; import { RELICS } from './relic.js';
 import { newMap, room, STYLES } from './plan.js';
 import { mapKit, HORROR_PLAYER, HORROR_ENV } from './factory.js';
 const ST = Object.fromEntries(STYLES), hid = { comps: { hide: {} } };
@@ -11,6 +11,28 @@ const hero = (add, x, z) => add('hero', 'Oyuncu', x, z, { r: [0, 180, 0], look: 
 const zone = add => (name, x, z, sx, sz, rules) => add('zone', name, x, z, { s: [sx, 2.5, sz], rules }, 1.25);
 const task = (text, wait) => ({ do: 'task', text, ...(wait ? { wait } : {}) }), snd = (text, wait) => ({ do: 'sfx', text, ...(wait ? { wait } : {}) });
 
+// gerçekçi hastane: 2.0 canavarları, paslı eşyalar ve insan elleri
+export function hospital() {
+  const { sc, M } = base('Terk Edilmiş Hastane', 18, 18), H = { ...ST['Hastane'], wc: '#9fb8ac', fc: '#aeb3ac' }, B = { ...ST['Bodrum'] }; sc.env.style = 'real'; sc.env.amb = .75;
+  room(M, 7, 11, 4, 4, H); room(M, 8, 4, 2, 7, H); room(M, 3, 6, 5, 5, { ...H, wc: '#b9b59c' }); room(M, 10, 6, 5, 4, { ...H, wc: '#8fa9ab' }); room(M, 6, 0, 6, 4, B); room(M, 11, 11, 4, 4, { ...H, wc: '#c3c6bc' }); room(M, 8, 15, 2, 2, B);
+  const { add, door, wall, lamp } = mapKit(sc, M); Object.assign(sc.objects[0], { rust: .8, blood: .1 }); M.e['h:8,11'] = M.e['h:9,11'] = 'open';
+  add('human', 'Oyuncu', 9, 13.4, { r: [0, 180, 0], look: { ...PEOPLE.hoodie[1], o: 4, oc: '#4a4438' }, comps: { player: { ...HORROR_PLAYER, hands: false, arms: 'real', bare: true, hp: 1 } } }); const R = (id, x, z, r = 0, o = {}, y = 0) => add('rbuild', RELICS[id], x, z, { model: id, r: [0, r, 0], ...o }, y);
+  // giriş
+  lamp(9, 13, { flick: true, power: .55, color: '#dfe9d8' }); wall('notepaper', 'Hasta kaydı', 10.4, 15, 'g', 1.4, { comps: { note: { text: 'Gece nöbeti, 03.10\n\nDış kapının kırmızı anahtarı ameliyathanede kaldı.\n\nAmeliyathane kilitli. Kolu kazan dairesinde.\n\nKolu çekersen UZUN olan uyanır. Ona baktığın sürece kıpırdayamaz.', file: '' } } }); R('tsandalye', 7.7, 11.8, 140); R('ksandalye', 10.4, 14.5, 30); R('moloz', 7.5, 14.4); R('radyator', 10.9, 12.8, -90); R('kan', 8.7, 11.6, 180);
+  door('h:8,15', 'door_m', 'Dış kapı', { how: 'swing', lock: 'key', ch: 'red' }).rust = .85; lamp(9, 16, { power: .5 }); add('portal', 'Çıkış', 9, 16.3, { comps: { goal: { next: 'win' } } });
+  // koridor
+  lamp(9, 7.5, { dist: 9, power: .35, flick: true }); R('hyatak', 8.45, 5.6, 4); R('serum', 9.7, 9.4); R('kan', 9.2, 8.2, 200); wall('web', 'Örümcek ağı', 9.5, 4, 'k', 2.9);
+  // koğuş
+  door('v:8,8', 'door_w', 'Koğuş kapısı', {}).rust = .8; lamp(5.5, 8.5, { power: .4, flick: true, color: '#d5e6cf' }); for (const [x, z, r] of [[3.8, 7, 0], [5.4, 7, 0], [7, 7, 0], [3.8, 10, 180], [7, 10, 180]]) R('hyatak', x, z, r); R('serum', 4.5, 6.5); R('serum', 6.2, 10.4); R('perde', 4.6, 7.2, 90); R('perde', 6.2, 10, 92); R('kan', 5.4, 9.3, 30); R('tpencere', 3, 8.5, 90); R('etv', 5.5, 10.7, 180); add('locker', 'Saklanma dolabı', 3.45, 8.9, { r: [0, 90, 0], rust: .8, color: '#7d8a86', ...hid });
+  // ameliyathane
+  door('v:10,8', 'door_m', 'Ameliyathane kapısı', { how: 'slide', lock: 'signal', ch: 'blue' }).rust = .7; R('amasa', 12.5, 8, 90); R('alamba', 12.3, 8); lamp(12.5, 8, { power: .7, dist: 8, color: '#fff0cf' }); add('bigkey', 'Kırmızı anahtar', 14.2, 6.6, { color: '#ff4b3e', comps: { item: { ch: 'red' } } }, .78); add('desk', 'Tezgâh', 14.2, 6.6, { rust: .8 }); R('serum', 11.4, 7.4); R('kan', 12.4, 9.2, 80); R('lavabo', 11.6, 10, 180); R('zincir', 14.3, 9.2); R('perde', 14, 8.2, 90);
+  // banyo
+  M.e['v:11,13'] = 'open'; lamp(13, 13, { power: .4, flick: true, color: '#cfe0dc' }); R('kuvet', 14.3, 13, 0); R('lavabo', 12.4, 11.05); R('lavabo', 13.3, 11.05); R('kan', 13.4, 13.6, 60); R('pvaril', 11.5, 14.5);
+  // kazan dairesi
+  door('h:8,4', 'door_w', 'Kazan dairesi kapısı', {}).rust = .9; lamp(9, 2, { power: .5, color: '#ffb27a', flick: true }); R('kazan', 7, 1, 30); R('pvaril', 11.4, .6); R('pvaril', 11.3, 1.3, 50); R('tabut', 10.6, 3, 80); R('zincir', 8.2, 2.4); R('zincir', 9.8, 1.4); R('moloz', 6.7, 3.3); add('pipes', 'Borular', 9, .4, { rust: .9 }); wall('lever', 'Mavi kol', 12, 1.9, 'd', 1.3, { color: '#3fa7ff', rust: .3, comps: { button: { ch: 'blue' } } }); add('locker', 'Saklanma dolabı', 11.6, 3.6, { r: [0, -90, 0], rust: .9, color: '#6b6258', ...hid });
+  const mon = (k, x, z, c, r = 0) => add('human', MONSTERS[k][0], x, z, { r: [0, r, 0], look: { ...MONSTERS[k][1] }, comps: { monster: c } }); mon('ghoul', 5.5, 8.5, { speed: 3.9, walk: 1.3, range: 11 }, 90); mon('longman', 10.5, .8, { sleep: true, ch: 'blue', mode: 'look', speed: 5, walk: 1.6 }, 200).rules.push({ on: 'signal', arg: 'blue', once: true, do: [{ do: 'dark', sec: 2 }, snd('scream', .5), { do: 'msg', text: 'Uzun olan uyandı. Gözünü ondan ayırma!' }, task('Ameliyathaneden kırmızı anahtarı al', 2)] });
+  sc.objects.find(o => o.comps.player).rules.push({ on: 'start', do: [task('Kazan dairesindeki kolu bul')] }); return sc;
+}
 export function house() {
   const { sc, M } = base('Perili Ev', 20, 19), W = ST['Ahşap ev']; room(M, 8, 12, 4, 4, W); room(M, 8, 16, 4, 3, ST['Bodrum']); room(M, 9, 5, 2, 7, { ...W, wc: '#6f5f7a' }); room(M, 3, 8, 6, 4, { ...W, wc: '#7a4f52' }); room(M, 11, 8, 5, 4, ST['Hastane']); room(M, 3, 5, 6, 3, ST['Gece odası']); room(M, 11, 5, 5, 3, ST['Oyuncak odası']); room(M, 6, 1, 8, 4, { ...ST['Hastane'], wc: '#7fb6c4' });
   const { add, door, wall, lamp } = mapKit(sc, M), Z = zone(add); hero(add, 10, 15); M.e['h:9,12'] = M.e['h:10,12'] = 'open';
